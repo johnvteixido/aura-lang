@@ -32,7 +32,7 @@ gem install aura-lang
 > **Torch is optional.** Parsing, transpiling (`aura check`), and building
 > (`aura build` / `aura deploy`) work out of the box. Training and running
 > models additionally require [`torch-rb`](https://github.com/ankane/torch.rb)
-> and LibTorch: `gem install torch-rb`.
+> LibTorch, `torchvision`, `ruby-vips`, and the system libvips library. The native ML stack requires Ruby 3.3+ and is not supported on native Windows; use WSL2/Ubuntu or Linux containers.
 
 ### 🔨 Local Installation (From Source)
 If you are developing Aura or want to use the latest unreleased version:
@@ -54,7 +54,7 @@ environment production do
 end
 
 model vision transfer from :resnet18 do
-  # Fine-tune the head while keeping features frozen
+  # Fine-tune the final residual stage and new head while freezing earlier features
   freeze until :layer_4
   output units: 10, activation: :linear
 end

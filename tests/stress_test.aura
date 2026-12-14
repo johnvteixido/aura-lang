@@ -5,8 +5,8 @@ environment production do
 end
 
 dataset "images" from torchvision "mnist" do
-  shuffle true
-  batch_size 32
+  split :train
+  download true
 end
 
 model vision neural_network do

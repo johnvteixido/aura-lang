@@ -15,7 +15,7 @@
 - Semantic analysis rejects unsupported transfer backbones, unsupported freeze targets, duplicate dataset names, and unsupported dataset sources.
 
 ### Compatibility
-- The optional native ML dependency group now pins Torch.rb 0.27 and TorchVision 0.5; the supported Ruby baseline is 3.3.
+- The core framework remains compatible with Ruby 3.2+. The optional native ML group pins Torch.rb 0.27 and TorchVision 0.5 and requires Ruby 3.3+.
 - The legacy red-datasets adapter remains available for older Aura files without explicit dataset declarations.
 
 

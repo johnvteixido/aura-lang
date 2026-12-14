@@ -29,7 +29,7 @@ def wait_for_health(port)
       begin
         response = Net::HTTP.get_response(uri)
         return if response.is_a?(Net::HTTPSuccess)
-      rescue IOError, SystemCallError, Net::ReadTimeout
+      rescue IOError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, Timeout::Error
         # Container may still be starting.
       end
       sleep 1
