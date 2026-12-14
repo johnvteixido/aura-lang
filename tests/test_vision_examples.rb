@@ -55,7 +55,9 @@ class TestVisionExamples < Minitest::Test
     code = Aura.transpile(source)
     assert_includes code, '["layer4", "fc"].include?(group)'
     assert_includes code, "@freeze_backbone = true"
-    assert_includes code, "@base.eval if @freeze_backbone"
+    assert_includes code, "@base.train if @freeze_backbone"
+    assert_includes code, '@frozen_backbone_modules = ["bn1", "layer1", "layer2", "layer3"]'
+    assert_includes code, '@frozen_backbone_modules.each { |name| @base.public_send(name).eval } if @freeze_backbone'
   end
 
 end
