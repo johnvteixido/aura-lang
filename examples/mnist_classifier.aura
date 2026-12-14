@@ -25,6 +25,8 @@ model classifier neural_network do
   layer dense units: 128, activation: :relu
   layer dropout rate: 0.2
   output units: 10, activation: :linear
+  save weights to "models/mnist_classifier.pth"
+  load weights from "models/mnist_classifier.pth"
 end
 
 train classifier on "mnist_train" do
