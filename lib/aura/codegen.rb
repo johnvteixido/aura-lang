@@ -570,7 +570,6 @@ module Aura
             end
             @e.line "else"
             @e.indent { @e.line "@base.eval" }
-            @e.line "end"
           end
           @e.line "x = @base.call(x)"
           @e.line "x = #{activation_expr("x", output[:activation])}" if output && output[:activation] && output[:activation] != :linear
