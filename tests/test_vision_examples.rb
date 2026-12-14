@@ -18,6 +18,29 @@ class TestVisionExamples < Minitest::Test
     refute_includes code, 'require "base64"'
   end
 
+  def test_legacy_mnist_declaration_remains_supported
+    source = <<~AURA
+      dataset "mnist" from huggingface "mnist"
+
+      model classifier neural_network do
+        input shape(28, 28, 1)
+        output units: 10, activation: :linear
+      end
+
+      train classifier on "mnist" do
+        epochs 1
+      end
+
+      evaluate classifier on "mnist/test"
+    AURA
+    code = Aura.transpile(source)
+    assert RubyVM::InstructionSequence.compile(code)
+    assert_includes code, 'require "datasets"'
+    assert_includes code, 'Datasets::MNIST.new(type: dataset_type)'
+    refute_includes code, 'require "torchvision"'
+    refute_includes code, 'require "vips"'
+  end
+
   def test_both_real_torch_vision_examples_exist
     assert_equal 2, EXAMPLES.length
   end
