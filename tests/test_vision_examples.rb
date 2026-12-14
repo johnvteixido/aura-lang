@@ -18,6 +18,24 @@ class TestVisionExamples < Minitest::Test
     refute_includes code, 'require "base64"'
   end
 
+  def test_tabular_routes_reject_base64_without_loading_vision_helper
+    source = <<~AURA
+      model classifier neural_network do
+        input shape(10)
+        output units: 2, activation: :linear
+      end
+
+      route "/predict" post do
+        output prediction from classifier.predict(input) format :json
+      end
+
+      run web on port: 3900
+    AURA
+    code = Aura.transpile(source)
+    assert_includes code, "This model accepts numeric tensor arrays"
+    refute_includes code, "def aura_image_tensor"
+  end
+
   def test_legacy_mnist_declaration_remains_supported
     source = <<~AURA
       dataset "mnist" from huggingface "mnist"
