@@ -565,12 +565,13 @@ module Aura
         end
         @e.block("def forward(x)") do
           @e.block("if @freeze_backbone", "else") do
-            @e.block("if training") do
+            @e.block("if training", "else") do
               @e.line "@base.train"
               @e.line '@frozen_backbone_modules.each { |name| @base.public_send(name).eval }'
             end
+            @e.indent { @e.line "@base.eval" }
           end
-          @e.indent { @e.line "@base.eval" }
+          @e.indent { @e.line "@base.train(training)" }
           @e.line "end"
           @e.line "x = @base.call(x)"
           @e.line "x = #{activation_expr("x", output[:activation])}" if output && output[:activation] && output[:activation] != :linear
