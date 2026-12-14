@@ -170,7 +170,7 @@ module Aura
       @e.comment "Dataset adapters and deterministic batching."
       @e.block("class AuraChannelTransform < Torch::NN::Module") do
         @e.block("def initialize(channels)") do
-          @e.line "super"
+          @e.line "super()"
           @e.line "@channels = channels"
         end
         @e.block("def forward(image)") do

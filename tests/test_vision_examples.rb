@@ -17,6 +17,7 @@ class TestVisionExamples < Minitest::Test
       assert_includes code, "TorchVision::Datasets::ImageFolder"
       assert_includes code, "aura_image_tensor"
       assert_includes code, "AuraChannelTransform"
+      assert_includes code, "def initialize(channels)\n    super()"
       assert_includes code, "Torch.manual_seed(1337)"
       assert_includes code, "Torch::Utils::Data::DataLoader"
       assert_includes code, "Torch.save"
