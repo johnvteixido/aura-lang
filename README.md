@@ -131,10 +131,17 @@ Aura includes two end-to-end computer-vision examples under examples/:
 
 The examples use Torch.rb and TorchVision directly. Torch.rb currently requires a Linux/macOS native toolchain and LibTorch; Windows users should use WSL2/Ubuntu or Docker. The transfer workflow loads official pretrained ResNet18 weights during training, replaces fc with a two-class head, freezes the feature extractor with the fc freeze target, and saves the complete state dictionary. Serving initializes the architecture without downloading pretrained weights and requires the trained checkpoint to exist.
 
-Install the optional native ML dependencies (Ruby 3.3+ and CPU LibTorch 2.15.0 are required by the pinned Torch.rb stack):
+Install the optional native ML dependencies in WSL2/Ubuntu or Linux (Ruby 3.3+ and CPU LibTorch 2.15.0 are required by the pinned Torch.rb stack):
 
+    sudo apt-get update
+    sudo apt-get install -y build-essential ca-certificates curl unzip libvips42
+    cd "$HOME"
+    curl -fsSL "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.15.0%2Bcpu.zip" -o libtorch.zip
+    unzip -q libtorch.zip
+    rm libtorch.zip
+    cd /path/to/aura-lang
     bundle config set --local with ml
-    bundle config set build.torch-rb --with-torch-dir=/path/to/libtorch
+    bundle config set build.torch-rb --with-torch-dir="$HOME/libtorch"
     bundle install
 
 Generate local deterministic image fixtures and run either training workflow:
