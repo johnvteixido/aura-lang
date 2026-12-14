@@ -97,7 +97,8 @@ module Aura
 
     def check_dataset_sources!
       supported = %w[image_folder torchvision huggingface]
-      builtin = %w[mnist fashion-mnist cifar10 cifar100]
+      torchvision_builtin = %w[mnist fashion-mnist cifar10 cifar100]
+      legacy_builtin = %w[mnist fashion-mnist cifar cifar10]
       @nodes.each do |node|
         next unless node[:type] == :dataset
         unless supported.include?(node[:source])
@@ -107,9 +108,13 @@ module Aura
         if node[:path].to_s.empty?
           raise SemanticError, "Dataset '#{node[:name]}' must declare a non-empty path."
         end
-        if %w[torchvision huggingface].include?(node[:source]) && !builtin.include?(node[:path].downcase)
+        if node[:source] == "torchvision" && !torchvision_builtin.include?(node[:path].downcase)
           raise SemanticError,
-                "Unsupported #{node[:source]} dataset '#{node[:path]}'. Supported: #{builtin.join(', ')}."
+                "Unsupported TorchVision dataset '#{node[:path]}'. Supported: #{torchvision_builtin.join(', ')}."
+        end
+        if node[:source] == "huggingface" && !legacy_builtin.include?(node[:path].downcase)
+          raise SemanticError,
+                "Unsupported legacy dataset '#{node[:path]}'. Supported: #{legacy_builtin.join(', ')}."
         end
 
         options = node[:options] || {}
