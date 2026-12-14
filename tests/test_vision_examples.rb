@@ -4,6 +4,20 @@ require_relative "../lib/aura"
 class TestVisionExamples < Minitest::Test
   EXAMPLES = Dir[File.expand_path("../examples/vision_*/app.aura", __dir__)].sort.freeze
 
+  def test_tabular_torch_models_do_not_require_vision_gems
+    source = <<~AURA
+      model classifier neural_network do
+        input shape(10)
+        output units: 2, activation: :linear
+      end
+    AURA
+    code = Aura.transpile(source)
+    assert_includes code, 'require "torch"'
+    refute_includes code, 'require "torchvision"'
+    refute_includes code, 'require "vips"'
+    refute_includes code, 'require "base64"'
+  end
+
   def test_both_real_torch_vision_examples_exist
     assert_equal 2, EXAMPLES.length
   end
