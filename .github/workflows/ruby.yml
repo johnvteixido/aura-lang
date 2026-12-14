@@ -46,7 +46,7 @@ jobs:
     - name: Install system dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends build-essential ca-certificates curl unzip libvips42
+        sudo apt-get install -y --no-install-recommends build-essential ca-certificates curl unzip libvips42t64
 
     - name: Cache CPU LibTorch
       uses: actions/cache@v4
