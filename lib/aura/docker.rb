@@ -16,6 +16,8 @@ module Aura
       nodes = Aura.to_nodes(source)
       ruby_code = Aura::CodeGen.generate(nodes)
       torch_app = nodes.any? { |node| node[:type] == :model && %i[torch transfer].include?(node[:kind]) }
+      vision_app = nodes.any? { |node| node[:type] == :model && node[:kind] == :transfer } ||
+                   nodes.any? { |node| node[:type] == :dataset && %w[image_folder torchvision].include?(node[:source]) }
 
       dir = File.dirname(filename)
       base = File.basename(filename, ".aura")
@@ -23,7 +25,7 @@ module Aura
       port = nodes.find { |node| node[:type] == :run_web }&.fetch(:port, 3000) || 3000
 
       File.write(app_file, ruby_code)
-      File.write(File.join(dir, "Dockerfile"), dockerfile("#{base}.rb", torch: torch_app, port: port))
+      File.write(File.join(dir, "Dockerfile"), dockerfile("#{base}.rb", torch: torch_app, vision: vision_app, port: port))
       File.write(File.join(dir, ".dockerignore"), dockerignore)
 
       puts "Generated deployment assets:"
@@ -34,16 +36,19 @@ module Aura
       puts "   Trained weights under models/ are included in the image." if torch_app
     end
 
-    def dockerfile(app_file, torch: false, port: 3000)
+    def dockerfile(app_file, torch: false, vision: nil, port: 3000)
+      vision = torch if vision.nil? # preserve the previous direct-call behavior
       if torch
+        image_packages = vision ? " build-essential ca-certificates curl unzip libvips42" : " build-essential ca-certificates curl unzip"
+        vision_gem = vision ? " \\\\n  && gem install torchvision -v #{TORCHVISION_VERSION}" : ""
         install = <<~INSTALL
           RUN apt-get update -qq \\
-            && apt-get install -y --no-install-recommends build-essential ca-certificates curl unzip libvips42 \\
+            && apt-get install -y --no-install-recommends#{image_packages} \\
             && rm -rf /var/lib/apt/lists/*
 
           ENV LIBTORCH=/opt/libtorch
           ENV LD_LIBRARY_PATH=/opt/libtorch/lib
-          RUN curl -fsSL "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.15.0%2Bcpu.zip" -o /tmp/libtorch.zip \\
+          RUN curl -fsSL "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-#{LIBTORCH_VERSION}%2Bcpu.zip" -o /tmp/libtorch.zip \\
             && unzip -q /tmp/libtorch.zip -d /opt \\
             && rm /tmp/libtorch.zip
 
@@ -51,8 +56,7 @@ module Aura
             && gem install puma -v 8.0.2 \\
             && gem install dotenv -v 3.1.8 \\
             && gem install red-datasets -v '~> 0.1' \\
-            && gem install torch-rb -v #{TORCH_RB_VERSION} -- --with-torch-dir=$LIBTORCH \\
-            && gem install torchvision -v #{TORCHVISION_VERSION}
+            && gem install torch-rb -v #{TORCH_RB_VERSION} -- --with-torch-dir=$LIBTORCH#{vision_gem}
         INSTALL
       else
         install = <<~INSTALL
