@@ -44,4 +44,17 @@ class TestVisionExamples < Minitest::Test
     assert_includes code, "Torch::NN::Linear.new(1568, 16)"
     assert_includes code, "tensor.permute([0, 3, 1, 2])"
   end
+  def test_partial_resnet_freezing_keeps_frozen_batch_norm_layers_in_eval
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        freeze until :layer_4
+        output units: 3, activation: :linear
+      end
+    AURA
+    code = Aura.transpile(source)
+    assert_includes code, '["layer4", "fc"].include?(group)'
+    assert_includes code, "@freeze_backbone = true"
+    assert_includes code, "@base.eval if @freeze_backbone"
+  end
+
 end

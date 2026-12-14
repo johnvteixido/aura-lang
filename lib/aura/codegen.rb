@@ -522,6 +522,7 @@ module Aura
                 @e.line "parameter.requires_grad = #{trainable.inspect}.include?(group)"
               end
               @e.line "end"
+              @e.line "@freeze_backbone = true"
             else
               @e.line %(raise "Unsupported freeze target #{target}")
             end
