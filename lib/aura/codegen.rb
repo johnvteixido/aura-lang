@@ -100,7 +100,7 @@ module Aura
         end
         if needs_dataset?
           @e.line %(require "csv")
-          @e.line %(require "datasets") if @dataset_registry.empty?
+          @e.line %(require "datasets") if @dataset_registry.empty? || @dataset_registry.values.any? { |d| d[:source] == "huggingface" }
         end
         if (seed = environment_seed)
           @e.line "Torch.manual_seed(#{Integer(seed)})"
@@ -252,6 +252,9 @@ module Aura
                   else
                     @e.line %(raise "Unsupported TorchVision dataset: #{dataset[:path]}")
                   end
+                when "huggingface"
+                  # Preserve the legacy red-datasets loader for existing Aura files.
+                  @e.line "nil"
                 else
                   @e.line %(raise "Unsupported dataset source: #{dataset[:source]}")
                 end
@@ -288,10 +291,24 @@ module Aura
           end
           @e.line "return"
         end
-        if @dataset_registry.empty?
-          @e.comment "Legacy red-datasets adapter for Aura files without dataset declarations."
+        if @dataset_registry.empty? || @dataset_registry.values.any? { |d| d[:source] == "huggingface" }
+          @e.comment "Legacy red-datasets adapter for older HuggingFace-style dataset declarations."
           @e.line %(type = name.to_s.include?("test") ? :test : :train)
           @e.block("source = case name.to_s") do
+            @dataset_registry.each_value do |dataset|
+              next unless dataset[:source] == "huggingface"
+              klass = case dataset[:path].downcase
+                      when /fashion/ then "FashionMNIST"
+                      when /mnist/ then "MNIST"
+                      when /cifar/ then "CIFAR"
+                      end
+              next unless klass
+              @e.line %(when #{dataset[:name].inspect}, #{(dataset[:name] + "/test").inspect})
+              @e.indent do
+                @e.line "dataset_type = name.to_s.end_with?(\"/test\") ? :test : :train"
+                @e.line "Datasets::#{klass}.new(type: dataset_type)"
+              end
+            end
             @e.line "when /fashion/i then Datasets::FashionMNIST.new(type: type)"
             @e.line "when /mnist/i   then Datasets::MNIST.new(type: type)"
             @e.line "when /cifar/i   then Datasets::CIFAR.new(type: type)"
