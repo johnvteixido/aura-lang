@@ -28,7 +28,10 @@ def wait_for_health(port, timeout_seconds: 90)
 
   loop do
     begin
-      response = Net::HTTP.get_response(uri)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.open_timeout = 2
+      http.read_timeout = 2
+      response = http.get(uri.request_uri)
       return if response.is_a?(Net::HTTPSuccess)
     rescue IOError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout
       # Container may still be starting.
@@ -52,8 +55,10 @@ def post_image(port, image_path)
   raise "Prediction endpoint returned HTTP #{response.code}: #{response.body}" unless response.code.to_i == 200
   parsed = JSON.parse(response.body)
   labels = parsed.fetch("label")
-  raise "Expected one predicted class index, got #{labels.inspect}" unless labels.is_a?(Array) && labels.length == 1
-  labels.first.to_i
+  unless labels.is_a?(Array) && labels.length == 1 && labels.first.is_a?(Integer)
+    raise "Expected one integer class index, got #{labels.inspect}"
+  end
+  labels.first
 end
 
 def verify_app(name:, port:, sample:, expected_label:, image:)
