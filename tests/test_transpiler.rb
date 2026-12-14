@@ -220,6 +220,7 @@ class TestTranspiler < Minitest::Test
       end
     AURA
     code = Aura.transpile(source)
+    assert RubyVM::InstructionSequence.compile(code)
     assert_match(/TorchVision::Models::ResNet18\.new\(pretrained: ENV\["AURA_TRAIN"\] == "1"\)/, code)
     assert_match(/parameter\.requires_grad = \["layer4", "fc"\]\.include\?\(group\)/, code)
     assert_match(/@base\.fc = Torch::NN::Linear\.new\(@base\.fc\.in_features, 10\)/, code)
