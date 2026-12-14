@@ -112,6 +112,7 @@ module Aura
       @e.blank
       emit_input_tensor_helper if torch?
       emit_dataset_helper if torch?
+      emit_image_tensor_helper if vision?
     end
 
 
