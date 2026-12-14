@@ -63,11 +63,8 @@ module Aura
     # applications usable with Torch.rb alone.
     def vision?
       image_dataset = @dataset_registry.values.any? { |d| %w[image_folder torchvision].include?(d[:source]) }
-      image_model = @registry.values.any? do |model|
-        model[:kind] == :transfer ||
-          Array(model[:layers]).any? { |layer| layer[:type] == :input && Array(layer[:shape]).length == 3 }
-      end
-      image_dataset || image_model
+      transfer_model = @registry.values.any? { |model| model[:kind] == :transfer }
+      image_dataset || transfer_model
     end
 
     # The `device` from an `environment` block, if any (:cpu / :cuda).
@@ -314,7 +311,7 @@ module Aura
             @e.line "when /cifar/i   then Datasets::CIFAR.new(type: type)"
             @e.line "else"
             @e.indent do
-              @e.line %q{raise "Aura: unknown dataset '#{name}'. Declare it with image_folder or torchvision, or pass a CSV path."}
+              @e.line %q{raise "Aura: unknown dataset '#{name}'. Declare it with image_folder/torchvision, use a supported legacy MNIST name, or pass a CSV path."}
             end
           end
           @e.line "xs = []"
