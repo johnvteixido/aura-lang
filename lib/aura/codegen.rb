@@ -413,7 +413,8 @@ module Aura
         @e.block("def #{node[:name]}_save_weights") do
           @e.line "path = #{save[:path].inspect}"
           @e.line "FileUtils.mkdir_p(File.dirname(path))"
-          @e.line "Torch.save(#{node[:name]}_model.state_dict, path)"
+          @e.line "state = #{node[:name]}_model.state_dict.transform_values { |tensor| tensor.cpu }"
+          @e.line "Torch.save(state, path)"
         end
       end
 
