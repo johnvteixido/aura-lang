@@ -58,6 +58,18 @@ module Aura
       @registry.values.any? { |m| %i[torch transfer].include?(m[:kind]) } || needs_dataset?
     end
 
+    # Image libraries are only needed for transfer models, explicit image
+    # datasets, or models with an image-shaped input. Keep tabular/CSV Torch
+    # applications usable with Torch.rb alone.
+    def vision?
+      image_dataset = @dataset_registry.values.any? { |d| %w[image_folder torchvision].include?(d[:source]) }
+      image_model = @registry.values.any? do |model|
+        model[:kind] == :transfer ||
+          Array(model[:layers]).any? { |layer| layer[:type] == :input && Array(layer[:shape]).length == 3 }
+      end
+      image_dataset || image_model
+    end
+
     # The `device` from an `environment` block, if any (:cpu / :cuda).
     def environment_device
       env = @nodes.find { |n| n[:type] == :environment }
@@ -80,10 +92,12 @@ module Aura
       end
       if torch?
         @e.line %(require "torch")
-        @e.line %(require "torchvision")
-        @e.line %(require "base64")
         @e.line %(require "fileutils")
-        @e.line %(require "vips")
+        if vision?
+          @e.line %(require "torchvision")
+          @e.line %(require "base64")
+          @e.line %(require "vips")
+        end
         if needs_dataset?
           @e.line %(require "csv")
           @e.line %(require "datasets") if @dataset_registry.empty?
