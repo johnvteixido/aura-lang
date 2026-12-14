@@ -257,4 +257,14 @@ class TestDiagnostics < Minitest::Test
     assert_match(/seed/, error.message)
   end
 
+  def test_unknown_dataset_option_raises_semantic_error
+    source = <<~AURA
+      dataset "images" from image_folder "data/train" do
+        shuffle true
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported option/, error.message)
+  end
+
 end

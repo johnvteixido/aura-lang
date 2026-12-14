@@ -35,14 +35,15 @@ module AuraVisionFixtures
     File.binwrite(path, "P6\n#{width} #{height}\n255\n".b + pixels)
   end
 
-  def make_split(root, split, classes, count)
+  def make_split(root, split, classes, count, seed_offset: 0)
     classes.each do |label, writer|
       directory = File.join(root, split, label.to_s)
       FileUtils.mkdir_p(directory)
       count.times do |i|
+        seed = i + seed_offset
         extension = writer == :pgm ? "pgm" : "ppm"
         path = File.join(directory, format("%s_%03d.%s", label, i, extension))
-        writer == :pgm ? write_pgm(path, orientation: label, seed: i) : write_ppm(path, color: label, seed: i)
+        writer == :pgm ? write_pgm(path, orientation: label, seed: seed) : write_ppm(path, color: label, seed: seed)
       end
     end
   end
@@ -53,9 +54,9 @@ module AuraVisionFixtures
     FileUtils.rm_rf(cnn)
     FileUtils.rm_rf(transfer)
     make_split(cnn, "train", { horizontal: :pgm, vertical: :pgm }, 24)
-    make_split(cnn, "test", { horizontal: :pgm, vertical: :pgm }, 6)
+    make_split(cnn, "test", { horizontal: :pgm, vertical: :pgm }, 6, seed_offset: 100)
     make_split(transfer, "train", { green: :ppm, red: :ppm }, 24)
-    make_split(transfer, "test", { green: :ppm, red: :ppm }, 6)
+    make_split(transfer, "test", { green: :ppm, red: :ppm }, 6, seed_offset: 100)
   end
 end
 

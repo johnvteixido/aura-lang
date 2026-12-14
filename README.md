@@ -32,7 +32,7 @@ gem install aura-lang
 > **Torch is optional.** Parsing, transpiling (`aura check`), and building
 > (`aura build` / `aura deploy`) work out of the box. Training and running
 > models additionally require [`torch-rb`](https://github.com/ankane/torch.rb)
-> LibTorch, `torchvision`, `ruby-vips`, and the system libvips library. The native ML stack requires Ruby 3.3+ and is not supported on native Windows; use WSL2/Ubuntu or Linux containers.
+> and LibTorch, [`torchvision`](https://github.com/ankane/torchvision-ruby), `ruby-vips`, and the system libvips library. The native ML stack requires Ruby 3.3+ and is not supported on native Windows; use WSL2/Ubuntu or Linux containers.
 
 ### 🔨 Local Installation (From Source)
 If you are developing Aura or want to use the latest unreleased version:
