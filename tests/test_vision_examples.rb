@@ -20,7 +20,7 @@ class TestVisionExamples < Minitest::Test
       assert_includes code, "Torch.save"
       assert_includes code, "load_state_dict"
       assert_includes code, "AURA_TRAIN"
-      assert_includes code, "Authorization"
+      assert_includes code, "HTTP_AUTHORIZATION"
     end
   end
 
@@ -29,7 +29,7 @@ class TestVisionExamples < Minitest::Test
     code = Aura.transpile(File.read(path, encoding: "UTF-8"))
     assert_includes code, "TorchVision::Models::ResNet18.new"
     assert_includes code, "@base.fc = Torch::NN::Linear.new(@base.fc.in_features, 2)"
-    assert_includes code, "parameter.requires_grad = [\"fc\"].include?(group)"
+    assert_includes code, "@base.parameters.each { |parameter| parameter.requires_grad = false }"
     assert_includes code, "pretrained: ENV[\"AURA_TRAIN\"] == \"1\""
   end
 

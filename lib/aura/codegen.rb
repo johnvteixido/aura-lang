@@ -330,26 +330,30 @@ module Aura
 
     # Save checkpoints after training and require a checkpoint before serving.
     # This prevents production inference from silently using random parameters.
+    # Save and load directives have independent paths. Loading is mandatory
+    # in serving mode only when the DSL explicitly declares a load directive.
     def emit_weight_io(node)
       layers = Array(node[:layers])
       save = layers.find { |layer| layer[:type] == :save_weights }
       load = layers.find { |layer| layer[:type] == :load_weights }
-      path = (load && load[:path]) || (save && save[:path])
-      return unless path
 
-      @e.block("def #{node[:name]}_save_weights") do
-        @e.line "path = #{path.inspect}"
-        @e.line "FileUtils.mkdir_p(File.dirname(path))"
-        @e.line "Torch.save(#{node[:name]}_model.state_dict, path)"
+      if save
+        @e.block("def #{node[:name]}_save_weights") do
+          @e.line "path = #{save[:path].inspect}"
+          @e.line "FileUtils.mkdir_p(File.dirname(path))"
+          @e.line "Torch.save(#{node[:name]}_model.state_dict, path)"
+        end
       end
+
+      return unless load
+
       @e.line %(if ENV["AURA_TRAIN"] != "1")
       @e.indent do
-        @e.line "raise %(Aura: trained weights not found at #{path.inspect}; run aura train first) unless File.file?(#{path.inspect})"
-        @e.line "#{node[:name]}_model.load_state_dict(Torch.load(#{path.inspect}))"
+        @e.line "raise %(Aura: trained weights not found at #{load[:path].inspect}; run aura train first) unless File.file?(#{load[:path].inspect})"
+        @e.line "#{node[:name]}_model.load_state_dict(Torch.load(#{load[:path].inspect}))"
       end
       @e.line "end"
     end
-
 
     def plan_layers(layers)
       init = []
