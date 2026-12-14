@@ -32,6 +32,7 @@ class TestVisionExamples < Minitest::Test
       run web on port: 3900
     AURA
     code = Aura.transpile(source)
+    assert RubyVM::InstructionSequence.compile(code)
     assert_includes code, "This model accepts numeric tensor arrays"
     refute_includes code, "def aura_image_tensor"
     refute_includes code, "rescue Vips::Error"
@@ -114,6 +115,7 @@ class TestVisionExamples < Minitest::Test
       end
     AURA
     code = Aura.transpile(source)
+    assert RubyVM::InstructionSequence.compile(code)
     assert_includes code, '["layer4", "fc"].include?(group)'
     assert_includes code, "@freeze_backbone = true"
     assert_includes code, "if training"
