@@ -166,4 +166,4 @@ Run the full real-Torch training, checkpoint reload, generated API, and Docker a
 
     bundle exec ruby scripts/vision_e2e.rb
 
-A dedicated GitHub Actions workflow installs native CPU LibTorch and runs the same acceptance exercise. The fast default test suite remains independent of LibTorch.
+The existing Ruby CI workflow includes a native-ML job that installs CPU LibTorch and runs the same acceptance exercise. The fast default test suite remains independent of LibTorch.
