@@ -2,12 +2,13 @@ source "https://rubygems.org"
 
 gemspec
 
-# Torch is only needed to train/run generated models, and it binds to LibTorch
-# on the host. It lives in an optional group so `bundle install` (and CI) works
-# without LibTorch present. Enable it when you want to run models:
+# Torch.rb, TorchVision, and LibTorch are only needed to train/run vision models.
+# They live in an optional group so the compiler and fast CI suite work without
+# native ML libraries. Enable them when you want to run vision models:
 #   bundle config set --local with ml && bundle install
 group :ml, optional: true do
-  gem "torch-rb", "~> 0.10"
+  gem "torch-rb", "~> 0.27.0"
+  gem "torchvision", "~> 0.5.1"
 end
 
 group :development, :test do

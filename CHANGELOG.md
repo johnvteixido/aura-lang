@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.4.0] - Unreleased
+
+### Added
+- Real TorchVision image_folder and built-in dataset adapters with shared train/inference transforms.
+- Base64 image upload decoding for generated inference routes, including grayscale/RGB channel handling and ImageNet normalization for transfer models.
+- Real ResNet18 transfer learning with a replacement fc classifier, pretrained weights during training, and selectable frozen backbone stages.
+- Fail-closed model checkpoint loading in serving mode and directory creation for saved state dictionaries.
+- Reproducible grayscale CNN and RGB ResNet18 end-to-end examples, deterministic PGM/PPM fixtures, and a Docker acceptance runner.
+
+### Fixed
+- Transfer models no longer call a nonexistent TorchVision factory or attach a classifier after the pretrained 1,000-class output.
+- Generated Torch Dockerfiles install a pinned CPU LibTorch/Torch.rb/TorchVision stack and include trained model checkpoints.
+- Semantic analysis rejects unsupported transfer backbones, unsupported freeze targets, duplicate dataset names, and unsupported dataset sources.
+
+### Compatibility
+- The core framework remains compatible with Ruby 3.2+. The optional native ML group pins Torch.rb 0.27 and TorchVision 0.5 and requires Ruby 3.3+.
+- The legacy red-datasets adapter remains available for older Aura files without explicit dataset declarations.
+
+
 All notable changes to Aura are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project aims to follow
 [Semantic Versioning](https://semver.org/).

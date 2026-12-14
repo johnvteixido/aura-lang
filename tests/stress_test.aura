@@ -4,9 +4,9 @@ environment production do
   api_key "secret"
 end
 
-dataset "images" from huggingface "mnist" do
-  shuffle true
-  batch_size 32
+dataset "images" from torchvision "mnist" do
+  split :train
+  download true
 end
 
 model vision neural_network do

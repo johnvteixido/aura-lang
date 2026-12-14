@@ -164,4 +164,107 @@ class TestDiagnostics < Minitest::Test
     error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
     assert_match(/environment/, error.message)
   end
+  def test_duplicate_dataset_name_raises_semantic_error
+    source = <<~AURA
+      dataset "images" from image_folder "data/train"
+      dataset "images" from image_folder "data/test"
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/images/, error.message)
+  end
+
+  def test_unknown_dataset_source_raises_semantic_error
+    error = assert_raises(Aura::SemanticError) do
+      Aura.transpile(%(dataset "images" from unknown "mnist"\n))
+    end
+    assert_match(/Unsupported dataset source/, error.message)
+  end
+
+  def test_transfer_model_rejects_unknown_backbone
+    source = <<~AURA
+      model vision transfer from :vgg16 do
+        output units: 2, activation: :linear
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported transfer backbone/, error.message)
+  end
+
+  def test_transfer_model_requires_replacement_classifier
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        freeze until :fc
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/must declare output units/, error.message)
+  end
+
+  def test_transfer_model_rejects_unknown_freeze_target
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        freeze until :layer_5
+        output units: 2, activation: :linear
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported freeze target/, error.message)
+  end
+
+  def test_training_parameters_are_validated
+    source = <<~AURA
+      model m neural_network do
+        input shape(10)
+        output units: 2, activation: :linear
+      end
+      train m on "data.csv" do
+        epochs 0
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/positive integer/, error.message)
+  end
+
+  def test_declared_dataset_references_are_validated
+    source = <<~AURA
+      dataset "images" from image_folder "data/train"
+      model m neural_network do
+        input shape(10)
+        output units: 2, activation: :linear
+      end
+      train m on "missing_dataset" do
+        epochs 1
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unknown dataset/, error.message)
+  end
+
+  def test_torchvision_dataset_names_are_validated
+    error = assert_raises(Aura::SemanticError) do
+      Aura.transpile(%(dataset "images" from torchvision "imagenet"\n))
+    end
+    assert_match(/Unsupported TorchVision dataset/, error.message)
+  end
+
+  def test_environment_seed_must_be_non_negative_integer
+    source = <<~AURA
+      environment production do
+        seed -1
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/seed/, error.message)
+  end
+
+  def test_unknown_dataset_option_raises_semantic_error
+    source = <<~AURA
+      dataset "images" from image_folder "data/train" do
+        shuffle true
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported option/, error.message)
+  end
+
 end

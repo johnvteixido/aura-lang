@@ -2,7 +2,7 @@ name: Ruby CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/real-torch-vision-workflows" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -31,3 +31,61 @@ jobs:
 
     - name: Build gem (sanity)
       run: gem build aura-lang.gemspec
+
+  vision-e2e:
+    name: Real Torch training, checkpoint reload, API inference, and Docker
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LIBTORCH_VERSION: "2.15.0"
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential ca-certificates curl unzip libvips42t64
+
+    - name: Cache CPU LibTorch
+      uses: actions/cache@v4
+      with:
+        path: ~/libtorch
+        key: linux-libtorch-${{ env.LIBTORCH_VERSION }}-cpu
+
+    - name: Install CPU LibTorch
+      run: |
+        if [ ! -f "$HOME/libtorch/lib/libtorch.so" ]; then
+          rm -rf "$HOME/libtorch"
+          curl -fsSL "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-${LIBTORCH_VERSION}%2Bcpu.zip" -o "$HOME/libtorch.zip"
+          unzip -q "$HOME/libtorch.zip" -d "$HOME"
+          rm "$HOME/libtorch.zip"
+        fi
+        test -f "$HOME/libtorch/lib/libtorch.so"
+        echo "LIBTORCH=$HOME/libtorch" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/libtorch/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+
+    - name: Set up Ruby and install native ML dependencies
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: "3.3"
+        bundler-cache: false
+
+    - name: Install bundled gems
+      run: |
+        bundle config set --local with ml
+        bundle config set build.torch-rb --with-torch-dir="$HOME/libtorch"
+        bundle install
+
+    - name: Verify native Torch and TorchVision load
+      run: bundle exec ruby -e 'require "torch"; require "torchvision"; puts "Torch.rb and TorchVision loaded"'
+
+    - name: Confirm Docker engine
+      run: docker version
+
+    - name: Run Ruby test suite
+      run: bundle exec rake test
+
+    - name: Train models, reload checkpoints, call generated APIs, and build Docker images
+      run: bundle exec ruby scripts/vision_e2e.rb

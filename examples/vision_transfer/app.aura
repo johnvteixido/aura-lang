@@ -1,0 +1,32 @@
+dataset "colors_train" from image_folder "data/train"
+dataset "colors_test" from image_folder "data/test"
+
+environment production do
+  device :cpu
+  seed 1337
+  log_level :info
+end
+
+model colors transfer from :resnet18 do
+  freeze until :fc
+  output units: 2, activation: :linear
+  save weights to "models/colors_resnet18.pth"
+  load weights from "models/colors_resnet18.pth"
+end
+
+train colors on "colors_train" do
+  epochs 12
+  batch_size 8
+  optimizer :adam, learning_rate: 0.01
+  loss :cross_entropy
+  metrics :accuracy
+end
+
+evaluate colors on "colors_test"
+
+route "/predict" post do
+  authenticate with :token
+  output prediction from colors.predict(image) as :label format :json
+end
+
+run web on port: 3801

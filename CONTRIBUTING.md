@@ -14,7 +14,7 @@ The compiler is a small pipeline of focused modules under `lib/aura/` (loaded by
 ## 🛠️ Development Setup
 1.  **Clone**: `git clone https://github.com/johnvteixido/aura-lang`
 2.  **Install Dependencies**: `bundle install`
-    - *`torch-rb` is optional (it binds to LibTorch). The grammar, transpiler, and full test suite run without it. To run generated models locally, enable the ML group: `bundle config set --local with ml && bundle install`.*
+    - *`torch-rb` and `torchvision` are optional native ML dependencies (Torch.rb binds to LibTorch). The grammar, transpiler, and fast test suite run without them. To run generated vision models, enable the ML group: `bundle config set --local with ml && bundle install`.*
 3.  **Run Tests**: `bundle exec rake test`
 
 ## 🚀 Contribution Workflow
