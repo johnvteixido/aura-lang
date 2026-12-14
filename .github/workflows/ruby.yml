@@ -63,6 +63,8 @@ jobs:
           rm "$HOME/libtorch.zip"
         fi
         test -f "$HOME/libtorch/lib/libtorch.so"
+        echo "LIBTORCH=$HOME/libtorch" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/libtorch/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
 
     - name: Set up Ruby and install native ML dependencies
       uses: ruby/setup-ruby@v1
@@ -75,6 +77,9 @@ jobs:
         bundle config set --local with ml
         bundle config set build.torch-rb --with-torch-dir="$HOME/libtorch"
         bundle install
+
+    - name: Verify native Torch and TorchVision load
+      run: ruby -e 'require "torch"; require "torchvision"; puts "Torch.rb and TorchVision loaded"'
 
     - name: Confirm Docker engine
       run: docker version
