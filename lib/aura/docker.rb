@@ -50,6 +50,7 @@ module Aura
           RUN gem install sinatra -v 4.2.1 \\
             && gem install puma -v 8.0.2 \\
             && gem install dotenv -v 3.1.8 \\
+            && gem install red-datasets -v '~> 0.1' \\
             && gem install torch-rb -v #{TORCH_RB_VERSION} -- --with-torch-dir=$LIBTORCH \\
             && gem install torchvision -v #{TORCHVISION_VERSION}
         INSTALL

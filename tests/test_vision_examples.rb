@@ -16,6 +16,8 @@ class TestVisionExamples < Minitest::Test
              "Generated Ruby for #{name} should compile"
       assert_includes code, "TorchVision::Datasets::ImageFolder"
       assert_includes code, "aura_image_tensor"
+      assert_includes code, "AuraChannelTransform"
+      assert_includes code, "Torch.manual_seed(1337)"
       assert_includes code, "Torch::Utils::Data::DataLoader"
       assert_includes code, "Torch.save"
       assert_includes code, "load_state_dict"
@@ -30,6 +32,7 @@ class TestVisionExamples < Minitest::Test
     assert_includes code, "TorchVision::Models::ResNet18.new"
     assert_includes code, "@base.fc = Torch::NN::Linear.new(@base.fc.in_features, 2)"
     assert_includes code, "@base.parameters.each { |parameter| parameter.requires_grad = false }"
+    assert_includes code, "@base.eval if @freeze_backbone"
     assert_includes code, "pretrained: ENV[\"AURA_TRAIN\"] == \"1\""
   end
 
@@ -38,5 +41,6 @@ class TestVisionExamples < Minitest::Test
     code = Aura.transpile(File.read(path, encoding: "UTF-8"))
     assert_includes code, "Torch::NN::Conv2d.new(1, 8, 3"
     assert_includes code, "Torch::NN::Linear.new(1568, 16)"
+    assert_includes code, "tensor.permute([0, 3, 1, 2])"
   end
 end

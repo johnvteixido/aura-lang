@@ -30,6 +30,9 @@ module Aura
       check_transfer_models!
       check_unique_datasets!
       check_dataset_sources!
+      check_dataset_references!
+      check_training_options!
+      check_environment_seed!
       check_http_verbs!
 
       @nodes.each do |node|
@@ -94,13 +97,93 @@ module Aura
 
     def check_dataset_sources!
       supported = %w[image_folder torchvision]
+      builtin = %w[mnist fashion-mnist cifar10 cifar100]
       @nodes.each do |node|
         next unless node[:type] == :dataset
-        next if supported.include?(node[:source])
+        unless supported.include?(node[:source])
+          raise SemanticError,
+                "Unsupported dataset source '#{node[:source]}' for '#{node[:name]}'. Supported: #{supported.join(', ')}."
+        end
+        if node[:path].to_s.empty?
+          raise SemanticError, "Dataset '#{node[:name]}' must declare a non-empty path."
+        end
+        if node[:source] == "torchvision" && !builtin.include?(node[:path].downcase)
+          raise SemanticError,
+                "Unsupported TorchVision dataset '#{node[:path]}'. Supported: #{builtin.join(', ')}."
+        end
+
+        options = node[:options] || {}
+        if options.key?(:split) && !%i[train test].include?(options[:split])
+          raise SemanticError, "Dataset '#{node[:name]}' split must be :train or :test."
+        end
+        if options.key?(:download) && ![true, false].include?(options[:download])
+          raise SemanticError, "Dataset '#{node[:name]}' download must be true or false."
+        end
+        if options.key?(:limit) && !(options[:limit].is_a?(Integer) && options[:limit].positive?)
+          raise SemanticError, "Dataset '#{node[:name]}' limit must be a positive integer."
+        end
+      end
+    end
+
+    def check_dataset_references!
+      declared = @nodes.select { |n| n[:type] == :dataset }.map { |n| n[:name] }
+      return if declared.empty?
+
+      @nodes.each do |node|
+        next unless %i[train evaluate].include?(node[:type])
+        next if declared.include?(node[:dataset])
+        next if File.extname(node[:dataset].to_s).downcase == ".csv"
 
         raise SemanticError,
-              "Unsupported dataset source '#{node[:source]}' for '#{node[:name]}'. Supported: #{supported.join(', ')}."
+              "Unknown dataset '#{node[:dataset]}' referenced by #{node[:type]}. Declared datasets: #{declared.join(', ')}."
       end
+    end
+
+    def check_training_options!
+      optimizer_names = %i[adam adamw sgd rmsprop adagrad]
+      loss_names = %i[cross_entropy mse bce bce_with_logits nll]
+      scheduler_names = %i[step_lr exponential_lr cosine_annealing_lr]
+
+      @nodes.each do |node|
+        next unless node[:type] == :train
+        config = node[:config] || {}
+
+        { epochs: config[:epochs], batch_size: config[:batch_size] }.each do |key, value|
+          next if value.nil?
+          unless value.is_a?(Integer) && value.positive?
+            raise SemanticError, "Training option '#{key}' must be a positive integer for model '#{node[:model]}'."
+          end
+        end
+
+        learning_rate = config[:lr]
+        if learning_rate && (!learning_rate.is_a?(Numeric) || learning_rate <= 0)
+          raise SemanticError, "Learning rate must be a positive number for model '#{node[:model]}'."
+        end
+        if config[:optimizer] && !optimizer_names.include?(config[:optimizer])
+          raise SemanticError,
+                "Unsupported optimizer '#{config[:optimizer]}'. Supported: #{optimizer_names.join(', ')}."
+        end
+        if config[:loss] && !loss_names.include?(config[:loss])
+          raise SemanticError,
+                "Unsupported loss '#{config[:loss]}'. Supported: #{loss_names.join(', ')}."
+        end
+        if config[:scheduler] && !scheduler_names.include?(config[:scheduler])
+          raise SemanticError,
+                "Unsupported scheduler '#{config[:scheduler]}'. Supported: #{scheduler_names.join(', ')}."
+        end
+        if config[:metrics] && config[:metrics] != :accuracy
+          raise SemanticError, "Unsupported metric '#{config[:metrics]}'. Currently supported: accuracy."
+        end
+      end
+    end
+
+    def check_environment_seed!
+      env = @nodes.find { |n| n[:type] == :environment }
+      seed = env && env[:settings] && env[:settings][:seed]
+      return if seed.nil?
+      return if seed.is_a?(Integer) && seed >= 0
+
+      raise SemanticError, "Environment seed must be a non-negative integer."
     end
 
     # A single `environment` block is generated into one `AuraConfig`; multiple

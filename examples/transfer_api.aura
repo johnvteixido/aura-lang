@@ -5,13 +5,15 @@ environment production do
   log_level :info
 end
 
+dataset "imagenet_subset" from image_folder "data/train"
+
 model vision transfer from :resnet18 do
   # Fine-tune the head while keeping features frozen
   freeze until :layer_4
-  output units: 10, activation: :softmax
+  output units: 10, activation: :linear
 end
 
-train vision on "imagenet-subset" do
+train vision on "imagenet_subset" do
   epochs 20
   optimizer :adam, learning_rate: 0.0001
   scheduler :step_lr # Advanced LR scheduling

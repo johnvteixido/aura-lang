@@ -3,6 +3,7 @@ dataset "digits_test" from image_folder "data/test"
 
 environment production do
   device :cpu
+  seed 1337
   log_level :info
 end
 

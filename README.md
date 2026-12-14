@@ -3,7 +3,7 @@
 **A [RootSpace.app](https://rootspace.app) Product**  
 **Founded and Developed by [John V. Teixido](https://github.com/johnvteixido)**
 
-[![Ruby Version](https://img.shields.io/badge/ruby-3.3%2B-brightgreen.svg)](https://ruby-lang.org)
+[![Ruby Version](https://img.shields.io/badge/ruby-3.2%2B-brightgreen.svg)](https://ruby-lang.org)
 [![Gem Version](https://img.shields.io/gem/v/aura-lang?color=blue)](https://rubygems.org/gems/aura-lang)
 
 Aura is a **professional-grade AI Web Framework** that allows you to build, train, and deploy advanced AI models in a single declarative file. By combining **Torch-rb**, **Torchvision**, and **Sinatra**, Aura bridges the gap between deep learning research and production web services.
@@ -56,10 +56,12 @@ end
 model vision transfer from :resnet18 do
   # Fine-tune the head while keeping features frozen
   freeze until :layer_4
-  output units: 10, activation: :softmax
+  output units: 10, activation: :linear
 end
 
-train vision on "imagenet-subset" do
+dataset "imagenet_subset" from image_folder "data/train"
+
+train vision on "imagenet_subset" do
   epochs 20
   optimizer :adam, learning_rate: 0.0001
   scheduler :step_lr # Advanced LR scheduling
@@ -127,7 +129,7 @@ Aura includes two end-to-end computer-vision examples under examples/:
 - vision_cnn/app.aura: grayscale PGM ImageFolder dataset, a small CNN trained from random initialization, checkpoint persistence, and a base64 image prediction API.
 - vision_transfer/app.aura: RGB PPM ImageFolder dataset, pretrained TorchVision ResNet18, an actual replacement classifier, a frozen feature extractor, checkpoint persistence, and the same prediction API contract.
 
-The examples use Torch.rb and TorchVision directly. The transfer workflow loads official pretrained ResNet18 weights during training, replaces fc with a two-class head, freezes the feature extractor with the fc freeze target, and saves the complete state dictionary. Serving initializes the architecture without downloading pretrained weights and requires the trained checkpoint to exist.
+The examples use Torch.rb and TorchVision directly. Torch.rb currently requires a Linux/macOS native toolchain and LibTorch; Windows users should use WSL2/Ubuntu or Docker. The transfer workflow loads official pretrained ResNet18 weights during training, replaces fc with a two-class head, freezes the feature extractor with the fc freeze target, and saves the complete state dictionary. Serving initializes the architecture without downloading pretrained weights and requires the trained checkpoint to exist.
 
 Install the optional native ML dependencies (Ruby 3.3+ and CPU LibTorch 2.15.0 are required by the pinned Torch.rb stack):
 

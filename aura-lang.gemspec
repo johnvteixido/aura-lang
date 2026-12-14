@@ -10,7 +10,7 @@ Gem::Specification.new do |s|
   s.files       = Dir["{bin,lib,examples}/**/*", "README.md", "CHANGELOG.md", "LICENSE", "Rakefile", "aura-lang.gemspec"]
   s.homepage    = "https://rootspace.app"
   s.license     = "MIT"
-  s.required_ruby_version = ">= 3.3"
+  s.required_ruby_version = ">= 3.2"
   s.executables << "aura"
 
   # Core dependencies needed to parse, transpile, and serve Aura apps.

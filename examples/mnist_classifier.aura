@@ -24,7 +24,7 @@ model classifier neural_network do
   
   layer dense units: 128, activation: :relu
   layer dropout rate: 0.2
-  output units: 10, activation: :softmax
+  output units: 10, activation: :linear
 end
 
 train classifier on "mnist_train" do
