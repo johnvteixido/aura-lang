@@ -76,11 +76,11 @@ jobs:
         bundle config set build.torch-rb --with-torch-dir="$HOME/libtorch"
         bundle install
 
+    - name: Confirm Docker engine
+      run: docker version
+
     - name: Run Ruby test suite
       run: bundle exec rake test
 
     - name: Train models, reload checkpoints, call generated APIs, and build Docker images
       run: bundle exec ruby scripts/vision_e2e.rb
-
-    - name: Confirm Docker engine
-      run: docker version
