@@ -79,7 +79,7 @@ jobs:
         bundle install
 
     - name: Verify native Torch and TorchVision load
-      run: ruby -e 'require "torch"; require "torchvision"; puts "Torch.rb and TorchVision loaded"'
+      run: bundle exec ruby -e 'require "torch"; require "torchvision"; puts "Torch.rb and TorchVision loaded"'
 
     - name: Confirm Docker engine
       run: docker version
