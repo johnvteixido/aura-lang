@@ -564,13 +564,18 @@ module Aura
           @e.line "@base = @base.to(DEVICE)"
         end
         @e.block("def forward(x)") do
-          @e.block("if @freeze_backbone", "else") do
-            @e.block("if training", "else") do
+          @e.line "if @freeze_backbone"
+          @e.indent do
+            @e.line "if training"
+            @e.indent do
               @e.line "@base.train"
               @e.line '@frozen_backbone_modules.each { |name| @base.public_send(name).eval }'
             end
+            @e.line "else"
             @e.indent { @e.line "@base.eval" }
+            @e.line "end"
           end
+          @e.line "else"
           @e.indent { @e.line "@base.train(training)" }
           @e.line "end"
           @e.line "x = @base.call(x)"
