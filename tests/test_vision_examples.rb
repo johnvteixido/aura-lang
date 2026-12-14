@@ -33,7 +33,8 @@ class TestVisionExamples < Minitest::Test
     assert_includes code, "TorchVision::Models::ResNet18.new"
     assert_includes code, "@base.fc = Torch::NN::Linear.new(@base.fc.in_features, 2)"
     assert_includes code, "@base.parameters.each { |parameter| parameter.requires_grad = false }"
-    assert_includes code, "@base.eval if @freeze_backbone"
+    assert_includes code, "@base.train if @freeze_backbone"
+    assert_includes code, '@frozen_backbone_modules.each { |name| @base.public_send(name).eval } if @freeze_backbone'
     assert_includes code, "pretrained: ENV[\"AURA_TRAIN\"] == \"1\""
   end
 
