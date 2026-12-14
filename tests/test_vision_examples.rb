@@ -107,6 +107,17 @@ class TestVisionExamples < Minitest::Test
     assert_includes code, "Torch::NN::Linear.new(1568, 16)"
     assert_includes code, "tensor.permute([0, 3, 1, 2])"
   end
+  def test_unfrozen_resnet_tracks_parent_training_and_eval_mode
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        output units: 3, activation: :linear
+      end
+    AURA
+    code = Aura.transpile(source)
+    assert RubyVM::InstructionSequence.compile(code)
+    assert_includes code, "@base.train(training)"
+  end
+
   def test_partial_resnet_freezing_keeps_frozen_batch_norm_layers_in_eval
     source = <<~AURA
       model vision transfer from :resnet18 do
