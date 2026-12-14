@@ -7,7 +7,6 @@ require "fileutils"
 require "json"
 require "net/http"
 require "open3"
-require "timeout"
 require_relative "../examples/vision_workflows/generate_datasets"
 
 ROOT = File.expand_path("..", __dir__)
@@ -23,18 +22,22 @@ def run!(*command, chdir:)
   warn stderr unless stderr.empty?
 end
 
-def wait_for_health(port)
+def wait_for_health(port, timeout_seconds: 90)
   uri = URI("http://127.0.0.1:#{port}/health")
-  Timeout.timeout(90) do
-    loop do
-      begin
-        response = Net::HTTP.get_response(uri)
-        return if response.is_a?(Net::HTTPSuccess)
-      rescue IOError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, Timeout::Error
-        # Container may still be starting.
-      end
-      sleep 1
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout_seconds
+
+  loop do
+    begin
+      response = Net::HTTP.get_response(uri)
+      return if response.is_a?(Net::HTTPSuccess)
+    rescue IOError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout
+      # Container may still be starting.
     end
+
+    remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    raise "Timed out waiting for health check on port #{port}" if remaining <= 0
+
+    sleep [1, remaining].min
   end
 end
 
