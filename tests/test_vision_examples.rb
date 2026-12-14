@@ -34,6 +34,7 @@ class TestVisionExamples < Minitest::Test
     code = Aura.transpile(source)
     assert_includes code, "This model accepts numeric tensor arrays"
     refute_includes code, "def aura_image_tensor"
+    refute_includes code, "rescue Vips::Error"
   end
 
   def test_legacy_mnist_declaration_remains_supported
