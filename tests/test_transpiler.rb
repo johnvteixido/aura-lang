@@ -220,10 +220,12 @@ class TestTranspiler < Minitest::Test
       end
     AURA
     code = Aura.transpile(source)
-    assert_match(/TorchVision::Models\.resnet18\(pretrained: true\)/, code)
-    assert_match(/requires_grad = false/, code)
-    assert_match(/@head = Torch::NN::Linear\.new\(1000, 10\)/, code)
-    assert_match(/Torch::NN::F\.softmax\(@head\.call\(x\), dim: 1\)/, code)
+    assert_match(/TorchVision::Models::ResNet18\.new\(pretrained: ENV\["AURA_TRAIN"\] == "1"\)/, code)
+    assert_match(/parameter\.requires_grad = \["layer4", "fc"\]\.include\?\(group\)/, code)
+    assert_match(/@base\.fc = Torch::NN::Linear\.new\(@base\.fc\.in_features, 10\)/, code)
+    assert_match(/x = Torch::NN::F\.softmax\(x, dim: 1\)/, code)
+    assert_includes code, '@frozen_backbone_modules = ["bn1", "layer1", "layer2", "layer3"]'
+    assert_includes code, "@base.eval"
   end
 
   # R3: a declared `save weights` is actually invoked after the training loop.
