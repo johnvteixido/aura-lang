@@ -72,7 +72,7 @@ def verify_app(name:, port:, sample:, expected_label:, image:)
   image_name = "aura-e2e-#{name.tr("_", "-")}"
   run!("docker", "build", "-t", image_name, ".", chdir: app_dir)
 
-  run_out, run_err, run_status = Open3.capture3("docker", "run", "-d", "--rm", "-p", "#{port}:#{port}", "-e", "AURA_API_TOKEN=#{TOKEN}", image_name)
+  run_out, run_err, run_status = Open3.capture3("docker", "run", "-d", "-p", "#{port}:#{port}", "-e", "AURA_API_TOKEN=#{TOKEN}", image_name)
   raise "Docker failed to start #{name}: #{run_err}" unless run_status.success?
   cid = run_out.strip
   begin
@@ -80,8 +80,14 @@ def verify_app(name:, port:, sample:, expected_label:, image:)
     predicted = post_image(port, File.join(app_dir, sample))
     raise "#{name} predicted class #{predicted}, expected #{expected_label} for #{image}" unless predicted == expected_label
     puts "PASS #{name}: generated Docker API predicted #{image} as class #{predicted}"
+  rescue StandardError
+    logs_out, logs_err, = Open3.capture3("docker", "logs", cid)
+    warn "Docker logs for #{name}:"
+    warn logs_out unless logs_out.empty?
+    warn logs_err unless logs_err.empty?
+    raise
   ensure
-    system("docker", "stop", cid, out: File::NULL, err: File::NULL)
+    system("docker", "rm", "-f", cid, out: File::NULL, err: File::NULL)
   end
 end
 
