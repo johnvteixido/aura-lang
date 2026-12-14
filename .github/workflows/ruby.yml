@@ -35,7 +35,7 @@ jobs:
   vision-e2e:
     name: Real Torch training, checkpoint reload, API inference, and Docker
     needs: test
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       LIBTORCH_VERSION: "2.15.0"
