@@ -175,7 +175,7 @@ class TestDiagnostics < Minitest::Test
 
   def test_unknown_dataset_source_raises_semantic_error
     error = assert_raises(Aura::SemanticError) do
-      Aura.transpile(%(dataset "images" from huggingface "mnist"\n))
+      Aura.transpile(%(dataset "images" from unknown "mnist"\n))
     end
     assert_match(/Unsupported dataset source/, error.message)
   end
