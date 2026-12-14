@@ -11,6 +11,8 @@ model vision transfer from :resnet18 do
   # Fine-tune the head while keeping features frozen
   freeze until :layer_4
   output units: 10, activation: :linear
+  save weights to "models/vision_resnet18.pth"
+  load weights from "models/vision_resnet18.pth"
 end
 
 train vision on "imagenet_subset" do
