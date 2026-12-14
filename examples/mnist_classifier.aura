@@ -1,4 +1,12 @@
-dataset "mnist" from huggingface "mnist"
+dataset "mnist_train" from torchvision "mnist" do
+  split :train
+  download true
+end
+
+dataset "mnist_test" from torchvision "mnist" do
+  split :test
+  download true
+end
 
 environment production do
   log_level :info
@@ -19,7 +27,7 @@ model classifier neural_network do
   output units: 10, activation: :softmax
 end
 
-train classifier on "mnist" do
+train classifier on "mnist_train" do
   epochs 10
   batch_size 64
   optimizer :adam, learning_rate: 0.0005
@@ -27,7 +35,7 @@ train classifier on "mnist" do
   metrics :accuracy
 end
 
-evaluate classifier on "mnist/test"
+evaluate classifier on "mnist_test"
 
 route "/v1/predict" post do
   output prediction from classifier.predict(image) format :json

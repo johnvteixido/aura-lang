@@ -1,0 +1,35 @@
+dataset "digits_train" from image_folder "data/train"
+dataset "digits_test" from image_folder "data/test"
+
+environment production do
+  device :cpu
+  log_level :info
+end
+
+model digits neural_network do
+  input shape(28, 28, 1)
+  layer conv2d filters: 8, kernel: 3
+  layer maxpool2d size: 2
+  layer flatten
+  layer dense units: 16, activation: :relu
+  output units: 2, activation: :linear
+  save weights to "models/digits_cnn.pth"
+  load weights from "models/digits_cnn.pth"
+end
+
+train digits on "digits_train" do
+  epochs 12
+  batch_size 8
+  optimizer :adam, learning_rate: 0.01
+  loss :cross_entropy
+  metrics :accuracy
+end
+
+evaluate digits on "digits_test"
+
+route "/predict" post do
+  authenticate with :token
+  output prediction from digits.predict(image) as :label format :json
+end
+
+run web on port: 3800

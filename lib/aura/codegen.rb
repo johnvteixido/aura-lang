@@ -22,6 +22,7 @@ module Aura
       @nodes = nodes
       @e = Emitter.new
       @registry = build_registry
+      @dataset_registry = @nodes.select { |n| n[:type] == :dataset }.each_with_object({}) { |d, h| h[d[:name]] = d }
     end
 
     def generate
@@ -74,10 +75,13 @@ module Aura
       end
       if torch?
         @e.line %(begin; require "torch"; rescue LoadError; end)
-        @e.line %(begin; require "torchvision"; rescue LoadError; end) if transfer?
+        @e.line %(require "torchvision")
+        @e.line %(require "base64")
+        @e.line %(require "fileutils")
+        @e.line %(require "vips")
         if needs_dataset?
-          @e.line %(begin; require "datasets"; rescue LoadError; end)
           @e.line %(require "csv")
+          @e.line %(begin; require "datasets"; rescue LoadError; end) if @dataset_registry.empty?
         end
         if environment_device == :cpu
           @e.line %(DEVICE = "cpu")
@@ -87,8 +91,9 @@ module Aura
       end
       @e.blank
       emit_input_tensor_helper if torch?
-      emit_dataset_helper if needs_dataset?
+      emit_dataset_helper if torch?
     end
+
 
     # Build a model-ready tensor from JSON request input. Shared by every torch
     # route so inference reshapes the payload to the model's input dims instead
@@ -134,24 +139,95 @@ module Aura
       @e.blank
     end
 
-    # A shared loader, emitted once when the program trains or evaluates. It
-    # streams a dataset as [inputs, targets] tensor batches. Built-in loaders
-    # cover the red-datasets sets (MNIST / Fashion-MNIST / CIFAR); any other
-    # source raises a clear error so you can drop in your own loader.
+    # The data and inference transforms are generated from the model contract.
+    # ImageFolder returns Vips images; ToTensor creates CHW tensors and the
+    # DataLoader collates these to NCHW.
     def emit_dataset_helper
-      @e.block("def aura_each_batch(name, batch_size: 32, reshape: nil)") do
-        @e.line "return enum_for(:aura_each_batch, name, batch_size: batch_size, reshape: reshape) unless block_given?"
-        @e.comment "CSV: last column is the label, the rest are float features."
-        @e.block("if name.to_s =~ /\\.csv\\z/i") do
+      @e.comment "Dataset adapters and deterministic batching."
+      @e.block("class AuraDatasetLimit") do
+        @e.block("def initialize(dataset, limit)") do
+          @e.line "@dataset = dataset"
+          @e.line "@size = [dataset.size, Integer(limit)].min"
+        end
+        @e.line "def size; @size; end"
+        @e.line "def [](index); @dataset[index]; end"
+      end
+      @e.blank
+
+      @e.block("def aura_transform(channels:, size:, imagenet: false)") do
+        @e.line "ops = []"
+        @e.block("if imagenet") do
+          @e.line "ops << TorchVision::Transforms::Resize.new(256)"
+          @e.line "ops << TorchVision::Transforms::CenterCrop.new(224)"
+        end
+        @e.line "ops << TorchVision::Transforms::Resize.new(size) unless imagenet"
+        @e.line "ops << TorchVision::Transforms::ToTensor.new"
+        @e.line "ops << TorchVision::Transforms::Normalize.new([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]) if imagenet"
+        @e.line "TorchVision::Transforms::Compose.new(ops)"
+      end
+      @e.blank
+
+      unless @dataset_registry.empty?
+        @e.block("def aura_dataset(name)") do
+          @e.block("case name.to_s") do
+            @dataset_registry.each_value do |dataset|
+              spec = dataset_model_spec(dataset[:name])
+              channels = spec[:channels]
+              size = spec[:size]
+              imagenet = spec[:imagenet]
+              options = dataset[:options] || {}
+              @e.line %(when #{dataset[:name].inspect})
+              @e.indent do
+                case dataset[:source]
+                when "image_folder"
+                  @e.line %(dataset = TorchVision::Datasets::ImageFolder.new(#{dataset[:path].inspect}, transform: aura_transform(channels: #{channels}, size: #{size}, imagenet: #{imagenet})))
+                when "torchvision"
+                  klass = { "mnist" => "MNIST", "fashion-mnist" => "FashionMNIST",
+                            "cifar10" => "CIFAR10", "cifar100" => "CIFAR100" }[dataset[:path].downcase]
+                  if klass
+                    split = options[:split] == :test ? "false" : "true"
+                    download = options.fetch(:download, true)
+                    @e.line %(dataset = TorchVision::Datasets::#{klass}.new("data", train: #{split}, download: #{download}, transform: aura_transform(channels: #{channels}, size: #{size}, imagenet: #{imagenet})))
+                  else
+                    @e.line %(raise "Unsupported TorchVision dataset: #{dataset[:path]}")
+                  end
+                else
+                  @e.line %(raise "Unsupported dataset source: #{dataset[:source]}")
+                end
+                @e.line "dataset = AuraDatasetLimit.new(dataset, #{Integer(options[:limit])})" if options[:limit]
+                @e.line "dataset"
+              end
+            end
+            @e.line "else"
+            @e.indent { @e.line "nil" }
+          end
+        end
+        @e.blank
+      end
+
+      @e.block("def aura_each_batch(name, batch_size: 32, reshape: nil, shuffle: false)") do
+        @e.line "return enum_for(:aura_each_batch, name, batch_size: batch_size, reshape: reshape, shuffle: shuffle) unless block_given?"
+        unless @dataset_registry.empty?
+          @e.block("if (dataset = aura_dataset(name))") do
+            @e.line "loader = Torch::Utils::Data::DataLoader.new(dataset, batch_size: batch_size, shuffle: shuffle)"
+            @e.block("loader.each do |inputs, targets|") do
+              @e.line "yield inputs.to(DEVICE), targets.to(DEVICE)"
+            end
+            @e.line "return"
+          end
+        end
+        @e.comment "CSV compatibility: the final column is the integer class label."
+        @e.block("if name.to_s =~ /\\.csv\\z/i || File.file?(name.to_s)") do
           @e.line "rows = CSV.read(name.to_s)"
-          @e.line "rows.shift if rows.first && rows.first.any? { |c| c.to_s =~ /[A-Za-z]/ }"
+          @e.line "rows.shift if rows.first && rows.first.any? { |c| c.to_s.match?(/[A-Za-z]/) }"
           @e.block("rows.each_slice(batch_size) do |slice|") do
-            @e.line "xs = slice.map { |r| r[0..-2].map(&:to_f) }"
+            @e.line "xs = slice.map { |r| r[0...-1].map(&:to_f) }"
             @e.line "ys = slice.map { |r| r[-1].to_i }"
-            @e.line "yield aura_batch_tensors(xs, ys, reshape)"
+            @e.line "yield Torch.tensor(xs, dtype: :float32).to(DEVICE), Torch.tensor(ys, dtype: :int64).to(DEVICE)"
           end
           @e.line "return"
         end
+        @e.comment "Legacy red-datasets adapter for Aura files without dataset declarations."
         @e.line %(type = name.to_s.include?("test") ? :test : :train)
         @e.block("source = case name.to_s") do
           @e.line "when /fashion/i then Datasets::FashionMNIST.new(type: type)"
@@ -159,7 +235,7 @@ module Aura
           @e.line "when /cifar/i   then Datasets::CIFAR.new(type: type)"
           @e.line "else"
           @e.indent do
-            @e.line %q{raise "Aura: no built-in loader for dataset '#{name}' [supported: mnist, fashion-mnist, cifar]. Add a loader here that yields [inputs, targets] tensors."}
+            @e.line %q{raise "Aura: unknown dataset '#{name}'. Declare it with image_folder or torchvision, or pass a CSV path."}
           end
         end
         @e.line "xs = []"
@@ -182,6 +258,42 @@ module Aura
       end
       @e.blank
     end
+
+    # Find the model that consumes a dataset so its preprocessing matches the
+    # declared input shape. Transfer models use ImageNet's 224px RGB contract.
+    def dataset_model_spec(dataset_name)
+      consumer = @nodes.find { |n| %i[train evaluate].include?(n[:type]) && n[:dataset] == dataset_name }
+      model = consumer && @registry[consumer[:model]]
+      return { channels: 3, size: 224, imagenet: true } if model && model[:kind] == :transfer
+
+      input = model && Array(model[:layers]).find { |layer| layer[:type] == :input }
+      shape = input && Array(input[:shape])
+      if shape && shape.length == 3
+        { channels: shape[2].to_i, size: shape[0].to_i, imagenet: false }
+      else
+        { channels: 1, size: 28, imagenet: false }
+      end
+    end
+
+    # Image payloads are base64-encoded PNG/JPEG/PPM/PGM bytes. Decoding and
+    # transforms are the same operations used by the dataset adapter.
+    def emit_image_tensor_helper
+      @e.block("def aura_image_tensor(encoded, channels:, size:, imagenet: false)") do
+        @e.line "bytes = Base64.strict_decode64(encoded)"
+        @e.line 'image = Vips::Image.new_from_buffer(bytes, "")'
+        @e.block("if channels == 1") do
+          @e.line "image = image.colourspace(:b_w) unless image.bands == 1"
+        end
+        @e.block("elsif channels == 3") do
+          @e.line "image = image.extract_band(0, n: 3) if image.bands > 3"
+          @e.line "image = image.bandjoin([image, image]) if image.bands == 1"
+        end
+        @e.line "tensor = aura_transform(channels: channels, size: size, imagenet: imagenet).call(image)"
+        @e.line "tensor.unsqueeze(0).to(DEVICE)"
+      end
+      @e.blank
+    end
+
 
     # ---- models --------------------------------------------------------------
     def emit_model(node)
@@ -213,21 +325,29 @@ module Aura
       emit_weight_io(node)
     end
 
-    # Persistence directives declared in the model body (`load weights from` /
-    # `save weights to`) become real load calls and a save helper.
+    # Save checkpoints after training and require a checkpoint before serving.
+    # This prevents production inference from silently using random parameters.
     def emit_weight_io(node)
-      node[:layers].each do |layer|
-        case layer[:type]
-        when :load_weights
-          @e.line "#{node[:name]}_model.load_state_dict(Torch.load(#{layer[:path].inspect})) if File.exist?(#{layer[:path].inspect})"
-        when :save_weights
-          @e.line "def #{node[:name]}_save_weights; Torch.save(#{node[:name]}_model.state_dict, #{layer[:path].inspect}); end"
-        end
+      layers = Array(node[:layers])
+      save = layers.find { |layer| layer[:type] == :save_weights }
+      load = layers.find { |layer| layer[:type] == :load_weights }
+      path = (load && load[:path]) || (save && save[:path])
+      return unless path
+
+      @e.block("def #{node[:name]}_save_weights") do
+        @e.line "path = #{path.inspect}"
+        @e.line "FileUtils.mkdir_p(File.dirname(path))"
+        @e.line "Torch.save(#{node[:name]}_model.state_dict, path)"
       end
+      @e.line %(if ENV["AURA_TRAIN"] != "1")
+      @e.indent do
+        @e.line "raise %(Aura: trained weights not found at #{path.inspect}; run aura train first) unless File.file?(#{path.inspect})"
+        @e.line "#{node[:name]}_model.load_state_dict(Torch.load(#{path.inspect}))"
+      end
+      @e.line "end"
     end
 
-    # Walk the layers once, tracking the running tensor shape so Conv2d
-    # in-channels and Linear in-features come out right. Returns [init, forward].
+
     def plan_layers(layers)
       init = []
       fwd  = []
@@ -323,41 +443,51 @@ module Aura
     end
 
     def emit_transfer_model(node)
-      cls      = "#{camel(node[:name])}Model"
-      layers   = Array(node[:layers])
-      output   = layers.find { |l| l[:type] == :output }
-      freeze   = layers.any? { |l| l[:type] == :freeze }
-      unfreeze = layers.any? { |l| l[:type] == :unfreeze_all }
+      cls = "#{camel(node[:name])}Model"
+      layers = Array(node[:layers])
+      output = layers.find { |layer| layer[:type] == :output }
+      freeze_layer = layers.find { |layer| layer[:type] == :freeze }
+      unfreeze = layers.any? { |layer| layer[:type] == :unfreeze_all }
+      model_class = "ResNet#{node[:base_model].to_s.delete_prefix("resnet")}"
 
       @e.block("class #{cls} < Torch::NN::Module") do
         @e.block("def initialize") do
           @e.line "super"
-          @e.line "@base = TorchVision::Models.#{node[:base_model]}(pretrained: true)"
+          @e.line "@base = TorchVision::Models::#{model_class}.new(pretrained: ENV[\"AURA_TRAIN\"] == \"1\")"
           if unfreeze
-            @e.line "@base.parameters.each { |p| p.requires_grad = true }"
-          elsif freeze
-            @e.comment "Freeze the pretrained backbone; only the new head trains."
-            @e.line "@base.parameters.each { |p| p.requires_grad = false }"
+            @e.line "@base.parameters.each { |parameter| parameter.requires_grad = true }"
+          elsif freeze_layer
+            target = freeze_layer[:until].to_s
+            case target
+            when "fc", "classifier"
+              @e.line "@base.parameters.each { |parameter| parameter.requires_grad = false }"
+            when "layer_1", "layer_2", "layer_3", "layer_4"
+              stage = target.delete("_")
+              groups = %w[layer1 layer2 layer3 layer4 fc]
+              trainable = groups.drop(groups.index(stage))
+              @e.line "@base.named_parameters.each do |name, parameter|"
+              @e.indent do
+                @e.line "group = name.split(\".\", 2).first"
+                @e.line "parameter.requires_grad = #{trainable.inspect}.include?(group)"
+              end
+              @e.line "end"
+            else
+              @e.line %(raise "Unsupported freeze target #{target}")
+            end
           end
-          if output
-            @e.comment "New classification head. 1000 = ImageNet logit width of the"
-            @e.comment "base; adjust if your base model exposes a different size."
-            @e.line "@head = Torch::NN::Linear.new(1000, #{output[:units]})"
-          end
+          @e.line "@base.fc = Torch::NN::Linear.new(@base.fc.in_features, #{output[:units]})" if output
+          @e.line "@base = @base.to(DEVICE)"
         end
-        if output
-          @e.block("def forward(x)") do
-            @e.line "x = @base.call(x)"
-            @e.line "x = #{activation_expr('@head.call(x)', output[:activation])}"
-            @e.line "x"
-          end
-        else
-          @e.line "def forward(x); @base.call(x); end"
+        @e.block("def forward(x)") do
+          @e.line "x = @base.call(x)"
+          @e.line "x = #{activation_expr("x", output[:activation])}" if output && output[:activation] && output[:activation] != :linear
+          @e.line "x"
         end
       end
-      accessor(node[:name], "#{cls}.new.to(DEVICE)")
+      accessor(node[:name], "#{cls}.new")
       emit_weight_io(node)
     end
+
 
     def emit_llm_model(node)
       case node[:provider]
@@ -434,7 +564,7 @@ module Aura
       reshape    = input_reshape(model_node)
       track_acc  = Array(cfg[:metrics]).include?(:accuracy)
       has_sched  = cfg[:scheduler] && SCHEDULERS.key?(cfg[:scheduler])
-      batch_call = %(aura_each_batch(#{node[:dataset].inspect}, batch_size: #{batch_size}, reshape: #{reshape.inspect}))
+      batch_call = %(aura_each_batch(#{node[:dataset].inspect}, batch_size: #{batch_size}, reshape: #{reshape.inspect}, shuffle: true))
 
       @e.comment %(Training: #{model} on "#{node[:dataset]}" (runs only when AURA_TRAIN=1))
       @e.block(%(if ENV["AURA_TRAIN"] == "1")) do
@@ -488,7 +618,7 @@ module Aura
     def emit_evaluate(node)
       model      = node[:model]
       reshape    = input_reshape(@registry[model])
-      batch_call = %(aura_each_batch(#{node[:dataset].inspect}, reshape: #{reshape.inspect}))
+      batch_call = %(aura_each_batch(#{node[:dataset].inspect}, reshape: #{reshape.inspect}, shuffle: false))
 
       @e.comment %(Evaluation: #{model} on "#{node[:dataset]}" (runs only when AURA_TRAIN=1))
       @e.block(%(if ENV["AURA_TRAIN"] == "1")) do
@@ -565,22 +695,34 @@ module Aura
     # `input_var` is the variable named in the DSL's `model.predict(<var>)`, used
     # as the JSON key the handler reads the request payload from.
     def emit_route_body(model, input_var, post_process = nil)
-      key  = (input_var || "input").to_s
+      key = (input_var || "input").to_s
       kind = model && model[:kind]
       case kind
       when :llm
         @e.line "payload = JSON.parse(request.body.read) rescue {}"
-        @e.line "result = #{model[:name]}_predict(payload[#{key.inspect}])"
+        @e.line "prompt = payload[#{key.inspect}]"
+        @e.line %(halt 400, { error: "missing '#{key}' in request body" }.to_json if prompt.nil?)
+        @e.line "result = #{model[:name]}_predict(prompt)"
+        @e.line "halt 502, result.to_json if result.is_a?(Hash) && result.key?(:error)"
         @e.line "{ response: result }.to_json"
       when :text
         @e.line "{ greeting: #{model[:name]}_greeting }.to_json"
       when :torch, :transfer
+        input_spec = model_input_spec(model)
         @e.line "payload = JSON.parse(request.body.read) rescue {}"
-        @e.line "input = payload[#{key.inspect}]"
-        @e.line %(halt 400, { error: "missing '#{key}' in request body" }.to_json if input.nil?)
+        @e.line "image_data = payload[#{key.inspect}]"
+        @e.line %(halt 400, { error: "missing '#{key}' in request body" }.to_json if image_data.nil?)
         @e.line "begin"
         @e.indent do
-          @e.line "tensor = aura_input_tensor(input, #{input_reshape(model).inspect})"
+          @e.line "tensor = if image_data.is_a?(String)"
+          @e.indent do
+            @e.line "aura_image_tensor(image_data, channels: #{input_spec[:channels]}, size: #{input_spec[:size]}, imagenet: #{input_spec[:imagenet]})"
+          end
+          @e.line "else"
+          @e.indent do
+            @e.line "aura_input_tensor(image_data, #{input_reshape(model).inspect})"
+          end
+          @e.line "end"
           @e.block("result = Torch.no_grad do") do
             @e.line "#{model[:name]}_model.eval"
             @e.line "#{model[:name]}_model.call(tensor)"
@@ -591,6 +733,10 @@ module Aura
             @e.line "{ prediction: result.to_a }.to_json"
           end
         end
+        @e.line "rescue ArgumentError => e"
+        @e.indent { @e.line %(halt 400, { error: e.message }.to_json) }
+        @e.line "rescue Vips::Error => e"
+        @e.indent { @e.line %(halt 400, { error: "invalid image: " + e.message }.to_json) }
         @e.line "rescue => e"
         @e.indent { @e.line %(halt 500, { error: e.message }.to_json) }
         @e.line "end"
@@ -598,6 +744,19 @@ module Aura
         @e.line "{ status: \"ok\" }.to_json"
       end
     end
+
+    def model_input_spec(model)
+      return { channels: 3, size: 224, imagenet: true } if model && model[:kind] == :transfer
+
+      input = Array(model && model[:layers]).find { |layer| layer[:type] == :input }
+      shape = input && Array(input[:shape])
+      if shape && shape.length == 3
+        { channels: shape[2].to_i, size: shape[0].to_i, imagenet: false }
+      else
+        { channels: 1, size: 28, imagenet: false }
+      end
+    end
+
 
     # ---- run -----------------------------------------------------------------
     # In training mode (AURA_TRAIN=1) the app trains and exits without serving;

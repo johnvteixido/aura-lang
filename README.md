@@ -118,3 +118,43 @@ Aura is an open-source project by RootSpace.app. If you find the framework usefu
 
 ## 📜 License
 MIT
+
+
+## Real Torch vision workflows
+
+Aura includes two end-to-end computer-vision examples under examples/:
+
+- vision_cnn/app.aura: grayscale PGM ImageFolder dataset, a small CNN trained from random initialization, checkpoint persistence, and a base64 image prediction API.
+- vision_transfer/app.aura: RGB PPM ImageFolder dataset, pretrained TorchVision ResNet18, an actual replacement classifier, a frozen feature extractor, checkpoint persistence, and the same prediction API contract.
+
+The examples use Torch.rb and TorchVision directly. The transfer workflow loads official pretrained ResNet18 weights during training, replaces fc with a two-class head, freezes the feature extractor with the fc freeze target, and saves the complete state dictionary. Serving initializes the architecture without downloading pretrained weights and requires the trained checkpoint to exist.
+
+Install the optional native ML dependencies (Ruby 3.3+ and CPU LibTorch 2.15.0 are required by the pinned Torch.rb stack):
+
+    bundle config set --local with ml
+    bundle config set build.torch-rb --with-torch-dir=/path/to/libtorch
+    bundle install
+
+Generate local deterministic image fixtures and run either training workflow:
+
+    ruby examples/vision_workflows/generate_datasets.rb
+    cd examples/vision_cnn
+    bundle exec ruby ../../bin/aura train app.aura
+    bundle exec ruby ../../bin/aura deploy app.aura
+    docker build -t aura-vision-cnn .
+
+The transfer example follows the same commands from examples/vision_transfer. The generated Docker build installs a pinned CPU LibTorch runtime and TorchVision, runs as an unprivileged user, excludes raw training data and .env secrets, and deliberately includes models/*.pth checkpoints.
+
+The inference API accepts JSON with an image property containing strict base64-encoded PNG/JPEG/PGM/PPM bytes. For authenticated routes, supply Authorization: Bearer $AURA_API_TOKEN. An example request:
+
+    image_base64=$(base64 -w0 data/test/horizontal/horizontal_000.pgm)
+    curl -X POST http://localhost:3800/predict \
+      -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $AURA_API_TOKEN" \
+      -d "{\"image\":\"$image_base64\"}"
+
+Run the full real-Torch training, checkpoint reload, generated API, and Docker acceptance exercise for both apps:
+
+    bundle exec ruby scripts/vision_e2e.rb
+
+A dedicated GitHub Actions workflow installs native CPU LibTorch and runs the same acceptance exercise. The fast default test suite remains independent of LibTorch.

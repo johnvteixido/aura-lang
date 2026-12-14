@@ -27,6 +27,9 @@ module Aura
       check_unique_routes!
       check_unique_environment!
       check_providers!
+      check_transfer_models!
+      check_unique_datasets!
+      check_dataset_sources!
       check_http_verbs!
 
       @nodes.each do |node|
@@ -56,6 +59,48 @@ module Aura
       raise SemanticError,
             "Cannot #{context} model '#{name}' (kind: #{kind}). Only neural_network and " \
             "transfer models can be trained/evaluated."
+    end
+
+    # Only the ResNet family has a supported transfer-learning implementation.
+    def check_transfer_models!
+      supported = %i[resnet18 resnet34 resnet50 resnet101 resnet152]
+      @nodes.each do |node|
+        next unless node[:type] == :model && node[:kind] == :transfer
+        unless supported.include?(node[:base_model])
+          raise SemanticError,
+                "Unsupported transfer backbone '#{node[:base_model]}'. Supported: #{supported.join(', ')}."
+        end
+        unless Array(node[:layers]).any? { |layer| layer[:type] == :output }
+          raise SemanticError, "Transfer model '#{node[:name]}' must declare output units to replace the pretrained classifier."
+        end
+        freeze = Array(node[:layers]).find { |layer| layer[:type] == :freeze }
+        next unless freeze
+        allowed = %i[fc classifier layer_1 layer_2 layer_3 layer_4]
+        unless allowed.include?(freeze[:until])
+          raise SemanticError,
+                "Unsupported freeze target '#{freeze[:until]}' for #{node[:name]}. Supported: #{allowed.join(', ')}."
+        end
+      end
+    end
+
+    def check_unique_datasets!
+      names = @nodes.select { |n| n[:type] == :dataset }.map { |n| n[:name] }
+      duplicates = names.group_by(&:itself).select { |_, values| values.size > 1 }.keys
+      return if duplicates.empty?
+
+      raise SemanticError,
+            "Duplicate dataset name#{'s' if duplicates.size > 1}: #{duplicates.join(', ')}."
+    end
+
+    def check_dataset_sources!
+      supported = %w[image_folder torchvision]
+      @nodes.each do |node|
+        next unless node[:type] == :dataset
+        next if supported.include?(node[:source])
+
+        raise SemanticError,
+              "Unsupported dataset source '#{node[:source]}' for '#{node[:name]}'. Supported: #{supported.join(', ')}."
+      end
     end
 
     # A single `environment` block is generated into one `AuraConfig`; multiple

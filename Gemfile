@@ -7,7 +7,8 @@ gemspec
 # without LibTorch present. Enable it when you want to run models:
 #   bundle config set --local with ml && bundle install
 group :ml, optional: true do
-  gem "torch-rb", "~> 0.10"
+  gem "torch-rb", "~> 0.27.0"
+  gem "torchvision", "~> 0.5.1"
 end
 
 group :development, :test do

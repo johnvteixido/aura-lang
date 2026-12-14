@@ -1,0 +1,86 @@
+# frozen_string_literal: true
+
+# End-to-end real-Torch + generated-Docker verification for both vision apps.
+# Run from the repository root after enabling the optional ML bundle group.
+require "base64"
+require "json"
+require "net/http"
+require "open3"
+require "timeout"
+require_relative "../examples/vision_workflows/generate_datasets"
+
+ROOT = File.expand_path("..", __dir__)
+EXAMPLES = File.join(ROOT, "examples")
+TOKEN = "aura-local-e2e-token"
+
+def run!(*command, chdir:)
+  stdout, stderr, status = Open3.capture3(*command, chdir: chdir)
+  unless status.success?
+    raise "Command failed: #{command.join(" ")}\n#{stdout}\n#{stderr}"
+  end
+  puts stdout unless stdout.empty?
+  warn stderr unless stderr.empty?
+end
+
+def wait_for_health(port)
+  uri = URI("http://127.0.0.1:#{port}/health")
+  Timeout.timeout(90) do
+    loop do
+      begin
+        response = Net::HTTP.get_response(uri)
+        return if response.is_a?(Net::HTTPSuccess)
+      rescue IOError, SystemCallError, Net::ReadTimeout
+        # Container may still be starting.
+      end
+      sleep 1
+    end
+  end
+end
+
+def post_image(port, image_path)
+  uri = URI("http://127.0.0.1:#{port}/predict")
+  body = JSON.generate(image: Base64.strict_encode64(File.binread(image_path)))
+  request = Net::HTTP::Post.new(uri)
+  request["Content-Type"] = "application/json"
+  request["Authorization"] = "Bearer #{TOKEN}"
+  request.body = body
+  response = Net::HTTP.start(uri.host, uri.port, open_timeout: 5, read_timeout: 30) { |http| http.request(request) }
+  raise "Prediction endpoint returned HTTP #{response.code}: #{response.body}" unless response.code.to_i == 200
+  parsed = JSON.parse(response.body)
+  labels = parsed.fetch("label")
+  raise "Expected one predicted class index, got #{labels.inspect}" unless labels.is_a?(Array) && labels.length == 1
+  labels.first.to_i
+end
+
+def verify_app(name:, port:, sample:, expected_label:, image:)
+  app_dir = File.join(EXAMPLES, name)
+  run!("bundle", "exec", "ruby", "../../bin/aura", "train", "app.aura", chdir: app_dir)
+  checkpoint = Dir[File.join(app_dir, "models", "*.pth")].first
+  raise "Training did not produce a checkpoint for #{name}" unless checkpoint && File.file?(checkpoint)
+
+  run!("bundle", "exec", "ruby", "../../bin/aura", "deploy", "app.aura", chdir: app_dir)
+  image_name = "aura-e2e-#{name.tr("_", "-")}"
+  run!("docker", "build", "-t", image_name, ".", chdir: app_dir)
+
+  run_out, run_err, run_status = Open3.capture3("docker", "run", "-d", "--rm", "-p", "#{port}:#{port}", "-e", "AURA_API_TOKEN=#{TOKEN}", image_name)
+  raise "Docker failed to start #{name}: #{run_err}" unless run_status.success?
+  cid = run_out.strip
+  begin
+    wait_for_health(port)
+    predicted = post_image(port, File.join(app_dir, sample))
+    raise "#{name} predicted class #{predicted}, expected #{expected_label} for #{image}" unless predicted == expected_label
+    puts "PASS #{name}: generated Docker API predicted #{image} as class #{predicted}"
+  ensure
+    system("docker", "stop", cid, out: File::NULL, err: File::NULL)
+  end
+end
+
+AuraVisionFixtures.generate(EXAMPLES)
+verify_app(name: "vision_cnn", port: 3800,
+           sample: "data/test/horizontal/horizontal_000.pgm",
+           expected_label: 0, image: "horizontal grayscale stripe")
+verify_app(name: "vision_transfer", port: 3801,
+           sample: "data/test/red/red_000.ppm",
+           expected_label: 1, image: "red RGB image")
+
+puts "All Aura real-Torch vision workflows passed."
