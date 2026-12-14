@@ -113,6 +113,12 @@ module Aura
         end
 
         options = node[:options] || {}
+        allowed_options = node[:source] == "image_folder" ? %i[limit] : %i[split download limit]
+        unknown_options = options.keys - allowed_options
+        unless unknown_options.empty?
+          raise SemanticError,
+                "Unsupported option#{'s' if unknown_options.size > 1} #{unknown_options.join(', ')} for dataset '#{node[:name]}'. Supported: #{allowed_options.join(', ')}."
+        end
         if options.key?(:split) && !%i[train test].include?(options[:split])
           raise SemanticError, "Dataset '#{node[:name]}' split must be :train or :test."
         end

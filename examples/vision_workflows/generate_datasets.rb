@@ -50,6 +50,8 @@ module AuraVisionFixtures
   def generate(root)
     cnn = File.join(root, "vision_cnn", "data")
     transfer = File.join(root, "vision_transfer", "data")
+    FileUtils.rm_rf(cnn)
+    FileUtils.rm_rf(transfer)
     make_split(cnn, "train", { horizontal: :pgm, vertical: :pgm }, 24)
     make_split(cnn, "test", { horizontal: :pgm, vertical: :pgm }, 6)
     make_split(transfer, "train", { green: :ppm, red: :ppm }, 24)

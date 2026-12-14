@@ -3,6 +3,7 @@
 # End-to-end real-Torch + generated-Docker verification for both vision apps.
 # Run from the repository root after enabling the optional ML bundle group.
 require "base64"
+require "fileutils"
 require "json"
 require "net/http"
 require "open3"
@@ -54,6 +55,7 @@ end
 
 def verify_app(name:, port:, sample:, expected_label:, image:)
   app_dir = File.join(EXAMPLES, name)
+  FileUtils.rm_rf(File.join(app_dir, "models"))
   run!("bundle", "exec", "ruby", "../../bin/aura", "train", "app.aura", chdir: app_dir)
   checkpoint = Dir[File.join(app_dir, "models", "*.pth")].first
   raise "Training did not produce a checkpoint for #{name}" unless checkpoint && File.file?(checkpoint)
