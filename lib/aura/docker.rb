@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 module Aura
-  # Generate a standalone deployment directory. Torch applications install a
-  # pinned CPU LibTorch + torch-rb + TorchVision stack and retain trained
-  # checkpoints in the image; LLM/text apps remain lightweight.
+  # Generate a standalone deployment directory. Vision applications install
+  # TorchVision and libvips in addition to the pinned CPU LibTorch runtime;
+  # tabular Torch apps avoid image dependencies. Trained checkpoints stay in
+  # the image, while source datasets and secrets are excluded.
   module Docker
     module_function
 
@@ -40,7 +41,6 @@ module Aura
       vision = torch if vision.nil? # preserve the previous direct-call behavior
       if torch
         image_packages = vision ? " build-essential ca-certificates curl unzip libvips42" : " build-essential ca-certificates curl unzip"
-        vision_gem = vision ? " \\\\n  && gem install torchvision -v #{TORCHVISION_VERSION}" : ""
         install = <<~INSTALL
           RUN apt-get update -qq \\
             && apt-get install -y --no-install-recommends#{image_packages} \\
@@ -56,8 +56,9 @@ module Aura
             && gem install puma -v 8.0.2 \\
             && gem install dotenv -v 3.1.8 \\
             && gem install red-datasets -v '~> 0.1' \\
-            && gem install torch-rb -v #{TORCH_RB_VERSION} -- --with-torch-dir=$LIBTORCH#{vision_gem}
+            && gem install torch-rb -v #{TORCH_RB_VERSION} -- --with-torch-dir=$LIBTORCH
         INSTALL
+        install += "\nRUN gem install torchvision -v #{TORCHVISION_VERSION}\n" if vision
       else
         install = <<~INSTALL
           RUN apt-get update -qq \\
