@@ -52,6 +52,7 @@ class TestVisionExamples < Minitest::Test
       assert RubyVM::InstructionSequence.compile(code),
              "Generated Ruby for #{name} should compile"
       assert_includes code, "TorchVision::Datasets::ImageFolder"
+      assert_includes code, "def aura_image_tensor(encoded, channels:, size:, imagenet: false)"
       assert_includes code, "aura_image_tensor"
       assert_includes code, "AuraChannelTransform"
       assert_includes code, "def initialize(channels)\n    super()"
