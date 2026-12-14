@@ -164,4 +164,51 @@ class TestDiagnostics < Minitest::Test
     error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
     assert_match(/environment/, error.message)
   end
+  def test_duplicate_dataset_name_raises_semantic_error
+    source = <<~AURA
+      dataset "images" from image_folder "data/train"
+      dataset "images" from image_folder "data/test"
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/images/, error.message)
+  end
+
+  def test_unknown_dataset_source_raises_semantic_error
+    error = assert_raises(Aura::SemanticError) do
+      Aura.transpile(%(dataset "images" from huggingface "mnist"\n))
+    end
+    assert_match(/Unsupported dataset source/, error.message)
+  end
+
+  def test_transfer_model_rejects_unknown_backbone
+    source = <<~AURA
+      model vision transfer from :vgg16 do
+        output units: 2, activation: :linear
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported transfer backbone/, error.message)
+  end
+
+  def test_transfer_model_requires_replacement_classifier
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        freeze until :fc
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/must declare output units/, error.message)
+  end
+
+  def test_transfer_model_rejects_unknown_freeze_target
+    source = <<~AURA
+      model vision transfer from :resnet18 do
+        freeze until :layer_5
+        output units: 2, activation: :linear
+      end
+    AURA
+    error = assert_raises(Aura::SemanticError) { Aura.transpile(source) }
+    assert_match(/Unsupported freeze target/, error.message)
+  end
+
 end

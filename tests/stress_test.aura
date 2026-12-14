@@ -4,7 +4,7 @@ environment production do
   api_key "secret"
 end
 
-dataset "images" from huggingface "mnist" do
+dataset "images" from torchvision "mnist" do
   shuffle true
   batch_size 32
 end

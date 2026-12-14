@@ -281,13 +281,16 @@ module Aura
       @e.block("def aura_image_tensor(encoded, channels:, size:, imagenet: false)") do
         @e.line "bytes = Base64.strict_decode64(encoded)"
         @e.line 'image = Vips::Image.new_from_buffer(bytes, "")'
-        @e.block("if channels == 1") do
+        @e.line "if channels == 1"
+        @e.indent do
           @e.line "image = image.colourspace(:b_w) unless image.bands == 1"
         end
-        @e.block("elsif channels == 3") do
+        @e.line "elsif channels == 3"
+        @e.indent do
           @e.line "image = image.extract_band(0, n: 3) if image.bands > 3"
           @e.line "image = image.bandjoin([image, image]) if image.bands == 1"
         end
+        @e.line "end"
         @e.line "tensor = aura_transform(channels: channels, size: size, imagenet: imagenet).call(image)"
         @e.line "tensor.unsqueeze(0).to(DEVICE)"
       end

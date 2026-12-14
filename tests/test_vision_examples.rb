@@ -1,0 +1,42 @@
+require "minitest/autorun"
+require_relative "../lib/aura"
+
+class TestVisionExamples < Minitest::Test
+  EXAMPLES = Dir[File.expand_path("../examples/vision_*/app.aura", __dir__)].sort.freeze
+
+  def test_both_real_torch_vision_examples_exist
+    assert_equal 2, EXAMPLES.length
+  end
+
+  EXAMPLES.each do |path|
+    name = File.basename(File.dirname(path))
+    define_method(:"test_#{name}_generates_valid_ruby_and_real_vision_pipeline") do
+      code = Aura.transpile(File.read(path, encoding: "UTF-8"))
+      assert RubyVM::InstructionSequence.compile(code),
+             "Generated Ruby for #{name} should compile"
+      assert_includes code, "TorchVision::Datasets::ImageFolder"
+      assert_includes code, "aura_image_tensor"
+      assert_includes code, "Torch::Utils::Data::DataLoader"
+      assert_includes code, "Torch.save"
+      assert_includes code, "load_state_dict"
+      assert_includes code, "AURA_TRAIN"
+      assert_includes code, "Authorization"
+    end
+  end
+
+  def test_transfer_example_replaces_real_resnet_classifier
+    path = EXAMPLES.find { |item| item.include?("vision_transfer") }
+    code = Aura.transpile(File.read(path, encoding: "UTF-8"))
+    assert_includes code, "TorchVision::Models::ResNet18.new"
+    assert_includes code, "@base.fc = Torch::NN::Linear.new(@base.fc.in_features, 2)"
+    assert_includes code, "parameter.requires_grad = [\"fc\"].include?(group)"
+    assert_includes code, "pretrained: ENV[\"AURA_TRAIN\"] == \"1\""
+  end
+
+  def test_cnn_example_builds_grayscale_convolutional_network
+    path = EXAMPLES.find { |item| item.include?("vision_cnn") }
+    code = Aura.transpile(File.read(path, encoding: "UTF-8"))
+    assert_includes code, "Torch::NN::Conv2d.new(1, 8, 3"
+    assert_includes code, "Torch::NN::Linear.new(1568, 16)"
+  end
+end
