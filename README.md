@@ -57,6 +57,8 @@ model vision transfer from :resnet18 do
   # Fine-tune the final residual stage and new head while freezing earlier features
   freeze until :layer_4
   output units: 10, activation: :linear
+  save weights to "models/vision.pth"
+  load weights from "models/vision.pth"
 end
 
 dataset "imagenet_subset" from image_folder "data/train"
@@ -76,11 +78,13 @@ run web on port: 8080
 ```
 
 > **What runs out of the box:** `aura check` / `build` / `deploy` transpile this
-> to a standalone Sinatra app with no extra setup. **Training and serving** need
-> [`torch-rb`](https://github.com/ankane/torch.rb) + LibTorch installed.
-> Built-in dataset loading covers the [red-datasets](https://github.com/red-data-tools/red-datasets)
-> sets (MNIST / Fashion-MNIST / CIFAR); for any other dataset, the generated
-> loader raises with a clear hook so you can plug your own in.
+> to a standalone Sinatra app with no extra setup. **Image training and serving**
+> need [`torch-rb`](https://github.com/ankane/torch.rb), LibTorch,
+> [`torchvision`](https://github.com/ankane/torchvision-ruby), `ruby-vips`,
+> and the system libvips library. Use `image_folder` for class-organized image
+> directories, or `torchvision` for supported MNIST / Fashion-MNIST / CIFAR
+> datasets. Legacy `huggingface` MNIST-style declarations remain supported
+> through [red-datasets](https://github.com/red-data-tools/red-datasets).
 
 ## 🏗️ Commands
 - `aura init <name>`: Scaffold a new production project.
@@ -134,14 +138,16 @@ The examples use Torch.rb and TorchVision directly. Torch.rb currently requires 
 Install the optional native ML dependencies in WSL2/Ubuntu or Linux (Ruby 3.3+ and CPU LibTorch 2.15.0 are required by the pinned Torch.rb stack):
 
     sudo apt-get update
-    sudo apt-get install -y build-essential ca-certificates curl unzip libvips42
+    sudo apt-get install -y build-essential ca-certificates curl unzip libvips42t64
     cd "$HOME"
     curl -fsSL "https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.15.0%2Bcpu.zip" -o libtorch.zip
     unzip -q libtorch.zip
     rm libtorch.zip
+    export LIBTORCH="$HOME/libtorch"
+    export LD_LIBRARY_PATH="$LIBTORCH/lib:${LD_LIBRARY_PATH:-}"
     cd /path/to/aura-lang
     bundle config set --local with ml
-    bundle config set build.torch-rb --with-torch-dir="$HOME/libtorch"
+    bundle config set build.torch-rb --with-torch-dir="$LIBTORCH"
     bundle install
 
 Generate local deterministic image fixtures and run either training workflow:
