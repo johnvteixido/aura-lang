@@ -831,8 +831,10 @@ module Aura
         end
         @e.line "rescue ArgumentError => e"
         @e.indent { @e.line %(halt 400, { error: e.message }.to_json) }
-        @e.line "rescue Vips::Error => e"
-        @e.indent { @e.line %(halt 400, { error: "invalid image: " + e.message }.to_json) }
+        if vision?
+          @e.line "rescue Vips::Error => e"
+          @e.indent { @e.line %(halt 400, { error: "invalid image: " + e.message }.to_json) }
+        end
         @e.line "rescue => e"
         @e.indent { @e.line %(halt 500, { error: e.message }.to_json) }
         @e.line "end"
