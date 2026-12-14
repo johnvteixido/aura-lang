@@ -96,7 +96,7 @@ module Aura
     end
 
     def check_dataset_sources!
-      supported = %w[image_folder torchvision]
+      supported = %w[image_folder torchvision huggingface]
       builtin = %w[mnist fashion-mnist cifar10 cifar100]
       @nodes.each do |node|
         next unless node[:type] == :dataset
@@ -107,13 +107,17 @@ module Aura
         if node[:path].to_s.empty?
           raise SemanticError, "Dataset '#{node[:name]}' must declare a non-empty path."
         end
-        if node[:source] == "torchvision" && !builtin.include?(node[:path].downcase)
+        if %w[torchvision huggingface].include?(node[:source]) && !builtin.include?(node[:path].downcase)
           raise SemanticError,
-                "Unsupported TorchVision dataset '#{node[:path]}'. Supported: #{builtin.join(', ')}."
+                "Unsupported #{node[:source]} dataset '#{node[:path]}'. Supported: #{builtin.join(', ')}."
         end
 
         options = node[:options] || {}
-        allowed_options = node[:source] == "image_folder" ? %i[limit] : %i[split download limit]
+        allowed_options = case node[:source]
+                          when "image_folder" then %i[limit]
+                          when "torchvision" then %i[split download limit]
+                          when "huggingface" then %i[shuffle batch_size]
+                          end
         unknown_options = options.keys - allowed_options
         unless unknown_options.empty?
           raise SemanticError,
@@ -128,6 +132,12 @@ module Aura
         if options.key?(:limit) && !(options[:limit].is_a?(Integer) && options[:limit].positive?)
           raise SemanticError, "Dataset '#{node[:name]}' limit must be a positive integer."
         end
+        if options.key?(:shuffle) && ![true, false].include?(options[:shuffle])
+          raise SemanticError, "Dataset '#{node[:name]}' shuffle must be true or false."
+        end
+        if options.key?(:batch_size) && !(options[:batch_size].is_a?(Integer) && options[:batch_size].positive?)
+          raise SemanticError, "Dataset '#{node[:name]}' batch_size must be a positive integer."
+        end
       end
     end
 
@@ -138,6 +148,8 @@ module Aura
       @nodes.each do |node|
         next unless %i[train evaluate].include?(node[:type])
         next if declared.include?(node[:dataset])
+        legacy = @nodes.select { |d| d[:type] == :dataset && d[:source] == "huggingface" }
+        next if legacy.any? { |d| node[:dataset] == "#{d[:name]}/test" }
         next if File.extname(node[:dataset].to_s).downcase == ".csv"
 
         raise SemanticError,
