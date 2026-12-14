@@ -809,7 +809,11 @@ module Aura
         @e.indent do
           @e.line "tensor = if image_data.is_a?(String)"
           @e.indent do
-            @e.line "aura_image_tensor(image_data, channels: #{input_spec[:channels]}, size: #{input_spec[:size]}, imagenet: #{input_spec[:imagenet]})"
+            if vision?
+              @e.line "aura_image_tensor(image_data, channels: #{input_spec[:channels]}, size: #{input_spec[:size]}, imagenet: #{input_spec[:imagenet]})"
+            else
+              @e.line %q{raise ArgumentError, "This model accepts numeric tensor arrays; configure an image_folder or torchvision dataset for base64 image uploads."}
+            end
           end
           @e.line "else"
           @e.indent do
