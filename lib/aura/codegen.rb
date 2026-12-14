@@ -511,17 +511,20 @@ module Aura
             case target
             when "fc", "classifier"
               @e.line "@base.parameters.each { |parameter| parameter.requires_grad = false }"
+              @e.line '@frozen_backbone_modules = ["bn1", "layer1", "layer2", "layer3", "layer4"]'
               @e.line "@freeze_backbone = true"
             when "layer_1", "layer_2", "layer_3", "layer_4"
               stage = target.delete("_")
               groups = %w[layer1 layer2 layer3 layer4 fc]
               trainable = groups.drop(groups.index(stage))
+              frozen_stages = groups.take(groups.index(stage))
               @e.line "@base.named_parameters.each do |name, parameter|"
               @e.indent do
                 @e.line "group = name.split(\".\", 2).first"
                 @e.line "parameter.requires_grad = #{trainable.inspect}.include?(group)"
               end
               @e.line "end"
+              @e.line "@frozen_backbone_modules = #{(["bn1"] + frozen_stages).inspect}"
               @e.line "@freeze_backbone = true"
             else
               @e.line %(raise "Unsupported freeze target #{target}")
@@ -531,7 +534,8 @@ module Aura
           @e.line "@base = @base.to(DEVICE)"
         end
         @e.block("def forward(x)") do
-          @e.line "@base.eval if @freeze_backbone"
+          @e.line "@base.train if @freeze_backbone"
+          @e.line '@frozen_backbone_modules.each { |name| @base.public_send(name).eval } if @freeze_backbone'
           @e.line "x = @base.call(x)"
           @e.line "x = #{activation_expr("x", output[:activation])}" if output && output[:activation] && output[:activation] != :linear
           @e.line "x"
