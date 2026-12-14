@@ -13,7 +13,7 @@ class TestVisionExamples < Minitest::Test
 
   def test_vision_torch_docker_includes_torchvision_and_libvips
     dockerfile = Aura::Docker.dockerfile("app.rb", torch: true, vision: true)
-    assert_includes dockerfile, "gem install torchvision"
+    assert_match(/\nRUN gem install torchvision -v 0\.5\.1\n/, dockerfile)
     assert_includes dockerfile, "libvips42"
   end
 
