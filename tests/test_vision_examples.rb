@@ -4,6 +4,19 @@ require_relative "../lib/aura"
 class TestVisionExamples < Minitest::Test
   EXAMPLES = Dir[File.expand_path("../examples/vision_*/app.aura", __dir__)].sort.freeze
 
+  def test_tabular_torch_docker_omits_torchvision_and_libvips
+    dockerfile = Aura::Docker.dockerfile("app.rb", torch: true, vision: false)
+    assert_includes dockerfile, "torch-rb"
+    refute_includes dockerfile, "gem install torchvision"
+    refute_includes dockerfile, "libvips42"
+  end
+
+  def test_vision_torch_docker_includes_torchvision_and_libvips
+    dockerfile = Aura::Docker.dockerfile("app.rb", torch: true, vision: true)
+    assert_includes dockerfile, "gem install torchvision"
+    assert_includes dockerfile, "libvips42"
+  end
+
   def test_tabular_torch_models_do_not_require_vision_gems
     source = <<~AURA
       model classifier neural_network do
